@@ -1,0 +1,9 @@
+.widget-aviso-inactividad-mensaje {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  color: #333;
+}
+.widget-aviso-inactividad-acciones {
+  display: flex;
+  justify-content: flex-end;
+}

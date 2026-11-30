@@ -1,5 +1,4 @@
 import { ApiError } from '../ApiError.js';
-import { usuarioActual as usuarioDelToken } from '../auth.js';
 
 const CAMPOS_PUNTO = ['seccion', 'remitente', 'contenido', 'acuerdo', 'confidencial', 'contenidoDoc', 'acuerdoDoc', 'plantilla', 'introDoc', 'puenteDoc', 'bloquesActa', 'considerandosFijos', 'nombreCarpeta', 'origenAG'];
 const MAX_TEXTO = 20000;
@@ -9,8 +8,14 @@ const EXTENSIONES_PERMITIDAS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'png', 'jpg
 
 const SIN_USUARIO = { id: 'anonimo', nombre: 'Anónimo', rol: null };
 
+let usuarioEnCurso = SIN_USUARIO;
+
+export function fijarUsuario(usuario) {
+  usuarioEnCurso = usuario;
+}
+
 export function usuarioActual() {
-  return usuarioDelToken() ?? SIN_USUARIO;
+  return usuarioEnCurso;
 }
 
 export function exigirEscritura() {
@@ -1111,4 +1116,79 @@ export function archivosAutomaticosDe(punto, { conHoja, primero = 1, sesion, ses
   if (!referenciada?.celebrada) return [];
   const info = infoSesiones.get(referenciada.id);
   return [archivoAutomatico('acta', referenciada.id, nombreArchivoActa(info?.numeroSesion, nombreTipo(info?.tipo)))];
+}
+
+const ROLES_ASIGNABLES = ['administrador', 'lector'];
+const MAX_NOMBRE_USUARIO = 200;
+const MAX_CORREO_USUARIO = 254;
+
+function nombreUsuario(valor) {
+  const nombre = String(valor ?? '').trim();
+  if (!nombre || nombre.length > MAX_NOMBRE_USUARIO) {
+    throw new ApiError('VALIDACION', `El nombre es obligatorio y admite hasta ${MAX_NOMBRE_USUARIO} caracteres.`);
+  }
+  return nombre;
+}
+
+function correoUsuario(valor) {
+  const correo = String(valor ?? '').trim().toLowerCase();
+  if (!correo) return null;
+  if (correo.length > MAX_CORREO_USUARIO || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+    throw new ApiError('VALIDACION', 'El correo no tiene un formato válido.');
+  }
+  return correo;
+}
+
+function rolUsuario(valor) {
+  if (!ROLES_ASIGNABLES.includes(valor)) throw new ApiError('VALIDACION', 'El rol debe ser administrador o lector.');
+  return valor;
+}
+
+export function validarNuevoUsuario(datos, expedientesTi) {
+  const expediente = datos?.expediente;
+  if (!Number.isInteger(expediente) || expediente <= 0) {
+    throw new ApiError('VALIDACION', 'El expediente debe ser un número positivo.');
+  }
+  if (expedientesTi.includes(expediente)) {
+    throw new ApiError('VALIDACION', 'Ese expediente pertenece a la administración de TI.');
+  }
+  return { expediente, nombre: nombreUsuario(datos.nombre), correo: correoUsuario(datos.correo), rol: rolUsuario(datos.rol), activo: true };
+}
+
+export function aplicarCambiosUsuario(actual, cambios) {
+  return {
+    ...actual,
+    nombre: cambios?.nombre == null ? actual.nombre : nombreUsuario(cambios.nombre),
+    correo: cambios?.correo == null ? actual.correo : correoUsuario(cambios.correo),
+    rol: cambios?.rol == null ? actual.rol : rolUsuario(cambios.rol),
+    activo: cambios?.activo == null ? actual.activo : cambios.activo === true,
+  };
+}
+
+function esAdministradorActivo(u) {
+  return u.rol === 'administrador' && u.activo;
+}
+
+export function validarCambioUsuario(actual, nuevo, todos) {
+  if (usuarioActual().id === actual.id && (actual.rol !== nuevo.rol || actual.activo !== nuevo.activo)) {
+    throw new ApiError('USUARIO_PROPIO', 'No puedes cambiar tu propio rol ni desactivarte.');
+  }
+  const hayOtro = todos.some((u) => u.id !== actual.id && esAdministradorActivo(u));
+  if (esAdministradorActivo(actual) && !esAdministradorActivo(nuevo) && !hayOtro) {
+    throw new ApiError('ULTIMO_ADMINISTRADOR', 'Es el último administrador activo. Registra antes a otro administrador.');
+  }
+}
+
+export function cambiosDeUsuario(actual, nuevo) {
+  const grupos = [
+    ['editado', ['nombre', 'correo']],
+    ['rol-cambiado', ['rol']],
+    [nuevo.activo ? 'reactivado' : 'desactivado', ['activo']],
+  ];
+  return grupos.flatMap(([accion, campos]) => {
+    const distintos = campos.filter((c) => actual[c] !== nuevo[c]);
+    if (distintos.length === 0) return [];
+    const tomar = (u) => Object.fromEntries(distintos.map((c) => [c, u[c]]));
+    return [{ accion, antes: tomar(actual), despues: tomar(nuevo) }];
+  });
 }

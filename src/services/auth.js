@@ -1,11 +1,14 @@
-const implementacion = import.meta.env.VITE_AUTH_MODE === 'entra'
-  ? await import('./Auth/EntraAuth.js')
-  : await import('./Auth/LocalAuth.js');
+const implementacion = import.meta.env.VITE_AUTH_MODE === 'local'
+  ? await import('./Auth/LocalAuth.js')
+  : await import('./Auth/InstitucionalAuth.js');
 
 export const {
   restaurarSesion,
-  iniciarSesion,
+  iniciarSesionSiseg,
+  iniciarSesionEntra,
   cerrarSesion,
-  usuarioActual,
+  identidadActual,
   obtenerToken,
+  observarSesion,
+  continuarSesion,
 } = implementacion;

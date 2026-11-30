@@ -4,6 +4,7 @@ import BotonNuevoCalendarioAnual from './BotonNuevoCalendarioAnual.jsx';
 import Quorum from './Quorum.jsx';
 import SEPLE from './SEPLE.jsx';
 import Email from './Email.jsx';
+import Usuarios from './Usuarios.jsx';
 import { useUI } from '../../../context/UIContext.jsx';
 
 const ITEMS_PANEL_CONTROL = [
@@ -11,6 +12,7 @@ const ITEMS_PANEL_CONTROL = [
   { id: 'quorum', label: 'Quorum', Panel: Quorum },
   { id: 'seple', label: 'SEPLE', Panel: SEPLE },
   { id: 'email', label: 'Email', Panel: Email },
+  { id: 'usuarios', label: 'Usuarios', Panel: Usuarios },
 ];
 
 export function AccionesHeaderPanelControl() {

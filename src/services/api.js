@@ -73,4 +73,9 @@ export const {
   enviarAvisoEdicion,
   descartarAvisoEdicion,
   listarHistorialPunto,
+  obtenerUsuario,
+  listarUsuarios,
+  registrarUsuario,
+  editarUsuario,
+  listarBitacoraAccesos,
 } = implementacion;

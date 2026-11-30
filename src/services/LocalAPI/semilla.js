@@ -151,3 +151,10 @@ export const CATALOGOS_SEMILLA = {
     { id: 'direccion-general-del-instituto-federal-de-defensoria-publica', nombre: 'Dirección General del Instituto Federal de Defensoría Pública', categoria: 'direcciones' },
   ],
 };
+
+export const ADMINISTRACION_TI = [{ clave: 'ti-1', nombre: 'Administrador TI', expediente: 1 }];
+
+export const USUARIOS_SEMILLA = [
+  { id: 'usuario-local', expediente: 1001, nombre: 'Usuario local', correo: 'local@sigep.test', rol: 'administrador' },
+  { id: 'usuario-lector', expediente: 1002, nombre: 'Lector local', correo: 'lector@sigep.test', rol: 'lector' },
+];

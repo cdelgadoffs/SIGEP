@@ -51,6 +51,20 @@ export const eliminarBorrador = (clave) => borrar(STORE_BORRADORES, clave);
 export const guardarCache = (clave, valor) => escribir(STORE_CACHE, clave, valor);
 export const obtenerCache = (clave) => leer(STORE_CACHE, clave);
 
+const CLAVE_PROPIETARIO = 'propietario';
+
+export async function prepararCliente(propietario) {
+  if (await leer(STORE_CACHE, CLAVE_PROPIETARIO) === propietario) return;
+  await limpiarCliente();
+  await escribir(STORE_CACHE, CLAVE_PROPIETARIO, propietario);
+}
+
+export async function limpiarCache() {
+  const propietario = await leer(STORE_CACHE, CLAVE_PROPIETARIO);
+  await pedir(STORE_CACHE, 'readwrite', (s) => s.clear());
+  if (propietario) await escribir(STORE_CACHE, CLAVE_PROPIETARIO, propietario);
+}
+
 export async function limpiarCliente() {
   await pedir(STORE_CACHE, 'readwrite', (s) => s.clear());
   await pedir(STORE_BORRADORES, 'readwrite', (s) => s.clear());

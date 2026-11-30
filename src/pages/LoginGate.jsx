@@ -1,24 +1,15 @@
 import { useState } from 'react';
+import FormularioAcceso from '../components/widgets/FormularioAcceso.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import logoSigep from '../assets/SIGEP.jpg';
 import '../styles/pages/Gates.css';
 
 export default function LoginGate() {
-  const { cargando, error, iniciarSesion } = useAuth();
-  const [autenticando, setAutenticando] = useState(false);
+  const { cargando, error } = useAuth();
   const [fechaHoy] = useState(() => {
     const opciones = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
     return new Date().toLocaleDateString('es-ES', opciones);
   });
-
-  async function manejarLogin() {
-    setAutenticando(true);
-    try {
-      await iniciarSesion();
-    } finally {
-      setAutenticando(false);
-    }
-  }
 
   return (
     <div className="lg-gate">
@@ -49,12 +40,9 @@ export default function LoginGate() {
           <img src={logoSigep} alt="SIGEP" className="lg-logo-sigep" />
           <div className="lg-box-eyebrow">Acceso institucional</div>
           <h2 className="lg-box-titulo">Inicia sesión</h2>
-          <p className="lg-box-sub">Acceso restringido a cuentas institucionales autorizadas.</p>
+          <p className="lg-box-sub">Usa tu cuenta institucional de SISEG.</p>
 
-          <button className="lg-btn" disabled={cargando || autenticando} onClick={manejarLogin}>
-            {autenticando ? <span className="lg-spinner" aria-hidden="true"></span> : null}
-            {autenticando ? 'Verificando…' : 'Iniciar sesión con Microsoft'}
-          </button>
+          <FormularioAcceso />
 
           {error && <p className="lg-error">{error}</p>}
           {cargando && (

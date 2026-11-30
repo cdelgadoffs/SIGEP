@@ -4,22 +4,18 @@ const CLIENT_ID = import.meta.env.VITE_ENTRA_CLIENT_ID;
 const TENANT_ID = import.meta.env.VITE_ENTRA_TENANT_ID;
 const SCOPE_API = import.meta.env.VITE_ENTRA_API_SCOPE;
 
-const ROLES_ENTRA = { Administrador: 'administrador', Lector: 'lector' };
-const ORDEN_ROLES = ['Administrador', 'Lector'];
 const SCOPES_LOGIN = ['openid', 'profile', 'email'];
 
 let msal = null;
 let promesaMsal = null;
 let actual = null;
 
-function aUsuario(cuenta) {
-  const roles = cuenta.idTokenClaims?.roles ?? [];
-  const rolEntra = ORDEN_ROLES.find((r) => roles.includes(r));
+function aIdentidad(cuenta) {
   return {
-    id: cuenta.localAccountId,
+    origen: 'entra',
+    oid: cuenta.localAccountId,
     nombre: cuenta.name || cuenta.username,
     correo: cuenta.username,
-    rol: rolEntra ? ROLES_ENTRA[rolEntra] : null,
   };
 }
 
@@ -50,7 +46,7 @@ function obtenerMsal() {
 
 function fijarCuenta(cuenta) {
   msal.setActiveAccount(cuenta);
-  actual = aUsuario(cuenta);
+  actual = aIdentidad(cuenta);
   return actual;
 }
 
@@ -74,7 +70,7 @@ export async function cerrarSesion() {
   if (cuenta) await instancia.logoutPopup({ account: cuenta });
 }
 
-export function usuarioActual() {
+export function identidadActual() {
   return actual;
 }
 

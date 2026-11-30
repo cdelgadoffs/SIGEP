@@ -1,8 +1,8 @@
-import { CATALOGOS_SEMILLA } from './semilla.js';
+import { CATALOGOS_SEMILLA, USUARIOS_SEMILLA } from './semilla.js';
 import { docDesdeTexto, hojaPorOmision } from './reglas.js';
 
 const DB_NAME = 'LocalAPI';
-const DB_VERSION = 35;
+const DB_VERSION = 36;
 
 export const STORE_SESIONES = 'sesiones';
 export const STORE_PUNTOS = 'puntos';
@@ -19,6 +19,8 @@ export const STORE_CORREOS_REMITENTES = 'correosRemitentes';
 export const STORE_CORREOS_ENVIADOS = 'correosEnviados';
 export const STORE_AVISOS_EDICION = 'avisosEdicion';
 export const STORE_HISTORIAL = 'historialPuntos';
+export const STORE_USUARIOS = 'usuarios';
+export const STORE_BITACORA_ACCESOS = 'bitacoraAccesos';
 export const STORE_GENERACIONES = 'generaciones';
 export const STORE_ARCHIVO_SESIONES = 'archivoSesiones';
 export const STORE_ARCHIVO_PUNTOS = 'archivoPuntos';
@@ -66,6 +68,16 @@ function abrirDB() {
       if (!db.objectStoreNames.contains(STORE_CATALOGOS)) {
         const store = db.createObjectStore(STORE_CATALOGOS, { keyPath: 'nombre' });
         Object.entries(CATALOGOS_SEMILLA).forEach(([nombre, items]) => store.put({ nombre, items }));
+      }
+      if (!db.objectStoreNames.contains(STORE_BITACORA_ACCESOS)) {
+        db.createObjectStore(STORE_BITACORA_ACCESOS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_USUARIOS)) {
+        const store = db.createObjectStore(STORE_USUARIOS, { keyPath: 'id' });
+        const ahora = new Date().toISOString();
+        USUARIOS_SEMILLA.forEach((u) => store.put({
+          ...u, activo: true, version: 1, creadoEn: ahora, creadoPor: 'ti:ti-1', modificadoEn: ahora, modificadoPor: 'ti:ti-1',
+        }));
       }
       if (evento.oldVersion < 35) {
         const tx = req.transaction;

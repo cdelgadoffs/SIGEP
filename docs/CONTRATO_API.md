@@ -537,11 +537,11 @@ Notas de comportamiento:
 | `quitarAsueto(anio, fecha)` | `DELETE /calendarios/{anio}/asuetos/{fecha}` |
 | `agregarVacaciones(anio, periodo)` | `POST /calendarios/{anio}/vacaciones` con `{ inicio, fin }` |
 | `quitarVacaciones(anio, inicio)` | `DELETE /calendarios/{anio}/vacaciones/{inicio}` |
-| `obtenerUsuario()` | `GET /info/usuario` → `{ id, nombre, correo, rol }` (hoy; el diseño de "Autenticación y roles" agrega `origen`) |
-| `listarUsuarios()` | `GET /usuarios` (por implementar) |
-| `registrarUsuario(datos)` | `POST /usuarios` con `{ expediente, nombre, correo, rol }` (por implementar) |
-| `editarUsuario(id, version, cambios)` | `PUT /usuarios/{id}` con `{ version, nombre?, correo?, rol?, activo? }` (por implementar) |
-| `listarBitacoraAccesos()` | `GET /bitacora-accesos` (por implementar) |
+| `obtenerUsuario()` | `GET /info/usuario` → `{ id, nombre, correo, rol }` con `origen` |
+| `listarUsuarios()` | `GET /usuarios` |
+| `registrarUsuario(datos)` | `POST /usuarios` con `{ expediente, nombre, correo, rol }` |
+| `editarUsuario(id, version, cambios)` | `PUT /usuarios/{id}` con `{ version, nombre?, correo?, rol?, activo? }` |
+| `listarBitacoraAccesos()` | `GET /bitacora-accesos` |
 | (chequeo de salud, sin token) | `GET /salud` |
 
 Las demás operaciones se agregan aquí a medida que el backend las implementa.
@@ -563,7 +563,7 @@ Decisión tomada para el backend real; **no es opcional**. `LocalAPI` no la nece
 
 ## Autenticación y roles
 
-Diseño acordado el 2026-11-30; **por implementar** en el backend y en el cliente (hasta entonces, el código valida solo Entra ID con App Roles).
+Diseño acordado el 2026-11-30 e implementado en el backend y en el cliente. Pendiente: probarlo con un token real de SISEG.
 
 La **autenticación** (quién es la persona) y la **autorización** (qué puede hacer) están separadas:
 
@@ -574,10 +574,10 @@ La **autenticación** (quién es la persona) y la **autorización** (qué puede 
 
 - **Alcance de SISEG:** solo autentica. Las cuentas y las contraseñas se administran en SISEG; SIGEP no crea cuentas ni guarda o registra contraseñas. Los roles viven en la base de SIGEP.
 - **Rol:** el servidor lo resuelve en **cada** petición a partir de la identidad, así que una baja o un cambio surten efecto de inmediato. Los encabezados `cve-rol` y `cvearea` de SISEG no otorgan ningún permiso.
-- **Token:** `Authorization: Bearer <token>`. El servidor elige el validador según el emisor (dato aún sin verificar, que solo sirve para elegir) y ese validador comprueba el token completo. En Entra: firma, emisor (tenant), audiencia (`aud`), scope `acceso` (`scp`; `api://<client id>/acceso`, tokens v2) y que el `oid` esté en la configuración. En SISEG: el validador institucional y el expediente.
+- **Token:** `Authorization: Bearer <token>`. El servidor elige el validador según el emisor (dato aún sin verificar, que solo sirve para elegir) y ese validador comprueba el token completo. En Entra: firma, emisor (tenant), audiencia (`aud`), scope `acceso` (`scp`; `api://<client id>/acceso`, tokens v2) y que el `oid` esté en la configuración. En SISEG: el validador institucional (consulta a su servicio) y el expediente; si el servicio de SISEG no responde, la petición falla con `ERROR_SERVIDOR` y no se concede acceso.
 - **`administrador-ti`:** se define **solo en la configuración del servidor**, como entradas `{ clave, nombre, oid?, expediente? }`; ninguna operación del API puede otorgarlo, editarlo ni quitarlo. La misma entrada admite los dos accesos y su `id` es `ti:<clave>` con cualquiera de ellos. Debe haber al menos dos personas en producción, y todas con `expediente` antes del retiro de Microsoft.
 - **Sin rol:** una identidad válida sin registro, o con el usuario inactivo, recibe `rol: null`; el cliente muestra "Acceso restringido" y toda operación distinta de `obtenerUsuario` responde `NO_AUTORIZADO`.
-- **Sesión de SISEG en el cliente:** el token se guarda en `sessionStorage` (nunca en una cookie compartida del dominio); se renueva a los 90 minutos de uso y la sesión se cierra tras 30 minutos de inactividad. Estos valores provienen de la plantilla institucional y se confirman con TI.
+- **Sesión de SISEG en el cliente:** el token se guarda en `sessionStorage` (nunca en una cookie compartida del dominio); se renueva a los 90 minutos de uso y la sesión se cierra tras 30 minutos de inactividad. A los 28 minutos se avisa. Al cerrarse por inactividad se vacía la caché y se conservan los borradores; si después entra otra persona (u otro rol), el cliente borra ambos antes de mostrar nada. Estos valores provienen de la plantilla institucional y se confirman con TI.
 - **Modos del cliente** (`VITE_AUTH_MODE`): `local` (prototipo: identidad simulada; `VITE_LOCAL_ROL` = `administrador` por omisión, `lector` o `administrador-ti`) e `institucional` (SISEG y Entra a la vez: `VITE_SISEG_URL`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_API_SCOPE`). `institucional` sustituye a `entra`.
 - **SISEG simulado del backend:** solo para desarrollo y pruebas; el API no arranca si está activo en cualquier otro ambiente.
 - **Autoría:** `creadoPor`, `modificadoPor` y `movidoPor` guardan el `id` del usuario de SIGEP. Los registros anteriores conservan el identificador con el que se crearon.
@@ -589,7 +589,7 @@ La **autenticación** (quién es la persona) y la **autorización** (qué puede 
 | `id` | string | Asignado por el servidor (`usr_<uuid>`). |
 | `expediente` | int | Expediente de SISEG, positivo y único. No cambia después de registrarlo. No puede ser el de un `administrador-ti`. |
 | `nombre` | string | Obligatorio, máx. 200. |
-| `correo` | string \| null | Opcional; formato válido y único. |
+| `correo` | string \| null | Opcional; formato válido y único; se guarda en minúsculas. Al editar, `""` lo quita y `null` u omitirlo no lo cambia. |
 | `rol` | string | `administrador` · `lector`. |
 | `activo` | bool | Empieza en `true`. Los usuarios se desactivan; nunca se borran. |
 | `version`, `creadoEn`, `creadoPor`, `modificadoEn`, `modificadoPor` | | Control de versiones y autoría, del servidor. |
@@ -623,6 +623,7 @@ Si una edición cambia varias cosas (por ejemplo, el nombre y el rol), se regist
 - Nadie cambia su propio rol ni se desactiva (`USUARIO_PROPIO`). La regla de `ULTIMO_ADMINISTRADOR` aplica también a `administrador-ti`: para sustituir al último, primero se registra al nuevo.
 - La comprobación del último administrador y el cambio ocurren en una transacción serializable, para que dos cambios simultáneos no dejen el sistema sin administradores.
 - Registrar un expediente que ya existe, aunque esté inactivo, responde `DUPLICADO`: se reactiva con `editarUsuario`.
+- Editar sin cambios devuelve el usuario igual: no sube `version` ni registra eventos.
 - **Arranque:** con la base sin usuarios, `administrador-ti` registra al primer `administrador`, que después registra a los demás.
 
 **Fuera de alcance por ahora:** permisos finos dentro de `administrador` (vivirán en la base de SIGEP) y Microsoft Graph para el correo y los archivos reales (los usaría el API con su propia identidad, nunca el usuario).

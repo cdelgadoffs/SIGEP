@@ -133,7 +133,7 @@ context/ (puente)  ──▶  services/api.js  ──▶  LocalAPI/          (pr
 |---|---|---|
 | `api.js` | Único punto de entrada para `context/`. Elige la implementación según `VITE_API_MODE` y re-exporta las mismas operaciones. | Sí |
 | `ApiError.js` | Forma única de error `{ codigo, mensaje }` que ambas implementaciones lanzan. | Sí |
-| `LocalAPI/` | Servidor simulado: `index.js` (operaciones), `reglas.js` (validaciones, estados, permisos, usuario simulado), datos iniciales de catálogos, `db.js` (su propia IndexedDB). | **No** — se borra la carpeta al conectar |
+| `LocalAPI/` | Servidor simulado: `index.js` (entrada: resuelve el usuario y exige el rol en cada petición), `operaciones.js`, `reglas.js` (validaciones, estados, permisos), datos iniciales de catálogos, `db.js` (su propia IndexedDB). | **No** — se borra la carpeta al conectar |
 | `ServerConnection/` | Cliente del backend real. Mismas firmas que `LocalAPI`. | Sí |
 | `AjustesVisuales.js` | `localStorage` del cliente: preferencias visuales del usuario (vista, tema…), un solo objeto JSON. Solo lo llama `AjustesVisualesContext`; con `try/catch` para tolerar almacenamiento bloqueado. Nunca datos de negocio. | Sí, siempre |
 | `SesionIndexedDB.js` | IndexedDB **del cliente**: `borradores`, `cache` y a futuro `cola` (escritura offline). **Nunca es fuente de verdad**: si discrepa del servidor, gana el servidor. | Sí, siempre |

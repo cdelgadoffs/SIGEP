@@ -7,6 +7,7 @@ import { AuthProvider } from './context/AuthContext.jsx'
 import { ProyectoProvider } from './context/ProyectoContext.jsx'
 import { OrganoProvider } from './context/OrganoContext.jsx'
 import { CorreoProvider } from './context/CorreoContext.jsx'
+import { UsuariosProvider } from './context/UsuariosContext.jsx'
 import { AjustesVisualesProvider } from './context/AjustesVisualesContext.jsx'
 import { UIProvider } from './context/UIContext.jsx'
 
@@ -17,11 +18,13 @@ createRoot(document.getElementById('root')).render(
         <ProyectoProvider>
           <OrganoProvider>
             <CorreoProvider>
-              <AjustesVisualesProvider>
-                <UIProvider>
-                  <App />
-                </UIProvider>
-              </AjustesVisualesProvider>
+              <UsuariosProvider>
+                <AjustesVisualesProvider>
+                  <UIProvider>
+                    <App />
+                  </UIProvider>
+                </AjustesVisualesProvider>
+              </UsuariosProvider>
             </CorreoProvider>
           </OrganoProvider>
         </ProyectoProvider>

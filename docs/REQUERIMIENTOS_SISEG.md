@@ -29,7 +29,8 @@ SIGEP requiere que sus usuarios inicien sesión con su cuenta institucional de S
 5. ¿Qué ocurre con un token vigente cuando la cuenta se da de baja o se cierra sesión?
 6. ¿El paquete tiene soporte oficial en .NET 10, o hay una versión prevista?
 7. ¿Es obligatorio registrar la actividad en la bitácora institucional?
-8. La consulta `sistema/controles/{módulo}` responde sin autenticación en el ambiente de pruebas. ¿Es intencional?
+8. El inicio de sesión de la plantilla envía un `Captcha` (Google reCAPTCHA). ¿Es obligatorio en algún ambiente? SIGEP lo envía vacío; si se exige, se requiere la clave del sitio y salida a internet.
+9. La consulta `sistema/controles/{módulo}` responde sin autenticación en el ambiente de pruebas. ¿Es intencional?
 
 ## 4. Verificación realizada
 
@@ -38,4 +39,5 @@ SIGEP requiere que sus usuarios inicien sesión con su cuenta institucional de S
 | Compilación | Correcta |
 | Arranque junto al validador de tokens JWT de ASP.NET Core | Correcto |
 | Petición sin token y con token inválido | Rechazadas (401) |
+| Servicio de validación sin respuesta | El paquete lanza un error y el API no concede acceso |
 | Token real de SISEG | **Pendiente**: requiere cuenta de prueba |

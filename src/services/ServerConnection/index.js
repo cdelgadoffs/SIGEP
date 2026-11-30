@@ -109,3 +109,9 @@ export const listarAvisosEdicion = () => noImplementado();
 export const enviarAvisoEdicion = () => noImplementado();
 export const descartarAvisoEdicion = () => noImplementado();
 export const listarHistorialPunto = () => noImplementado();
+export const obtenerUsuario = () => solicitar('GET', '/info/usuario');
+export const listarUsuarios = () => solicitar('GET', '/usuarios');
+export const registrarUsuario = (datos) => solicitar('POST', '/usuarios', datos);
+export const editarUsuario = (id, version, cambios) =>
+  solicitar('PUT', `/usuarios/${encodeURIComponent(id)}`, { version, ...cambios });
+export const listarBitacoraAccesos = () => solicitar('GET', '/bitacora-accesos');
