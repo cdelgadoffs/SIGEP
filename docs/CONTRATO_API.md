@@ -10,7 +10,7 @@ Todas las operaciones son asíncronas. Los datos viajan como JSON. Los errores t
 - Todo registro modificable lleva `version` (entero, empieza en 1, +1 en cada cambio). Se usa para detectar conflictos.
 - El **reloj del servidor** define "hoy". El cliente nunca decide estados.
 - Los datos **derivados** (`estado`, `numeroSesion`) no se guardan: se calculan al leer.
-- La identidad y el rol salen del token en el servidor, nunca del cliente.
+- La **identidad** sale del token que valida el servidor y el **rol** lo decide el servidor (su base o su configuración), nunca el cliente ni un encabezado enviado por él.
 
 ## Modelo
 
@@ -512,7 +512,9 @@ Notas de comportamiento:
 | `FECHA_NO_DISPONIBLE` | La fecha no está entre las disponibles para una sesión extraordinaria. |
 | `SESION_ORDINARIA` | La operación solo aplica a sesiones extraordinarias. |
 | `CALENDARIO_EXISTE` | Ya hay un calendario de ese año y no se pidió sobrescribirlo. |
-| `DUPLICADO` | Ya existe un integrante, contacto, plantilla o lista con ese correo o nombre. |
+| `DUPLICADO` | Ya existe un integrante, contacto, plantilla o lista con ese correo o nombre, o un usuario con ese expediente o correo. |
+| `ULTIMO_ADMINISTRADOR` | El cambio dejaría a SIGEP sin ningún `administrador` activo. |
+| `USUARIO_PROPIO` | Se intentó cambiar el rol propio o desactivarse a sí mismo. |
 | `LIMITE_ALCANZADO` | Ya hay 5 integrantes. |
 | `EN_USO` | El integrante figura en la votación de una sesión celebrada. |
 | `NO_IMPLEMENTADO` | Solo `ServerConnection`, en las operaciones que el backend aún no implementa. |
@@ -535,7 +537,11 @@ Notas de comportamiento:
 | `quitarAsueto(anio, fecha)` | `DELETE /calendarios/{anio}/asuetos/{fecha}` |
 | `agregarVacaciones(anio, periodo)` | `POST /calendarios/{anio}/vacaciones` con `{ inicio, fin }` |
 | `quitarVacaciones(anio, inicio)` | `DELETE /calendarios/{anio}/vacaciones/{inicio}` |
-| (usuario del token) | `GET /info/usuario` → `{ id, nombre, correo, rol }` |
+| `obtenerUsuario()` | `GET /info/usuario` → `{ id, nombre, correo, rol }` (hoy; el diseño de "Autenticación y roles" agrega `origen`) |
+| `listarUsuarios()` | `GET /usuarios` (por implementar) |
+| `registrarUsuario(datos)` | `POST /usuarios` con `{ expediente, nombre, correo, rol }` (por implementar) |
+| `editarUsuario(id, version, cambios)` | `PUT /usuarios/{id}` con `{ version, nombre?, correo?, rol?, activo? }` (por implementar) |
+| `listarBitacoraAccesos()` | `GET /bitacora-accesos` (por implementar) |
 | (chequeo de salud, sin token) | `GET /salud` |
 
 Las demás operaciones se agregan aquí a medida que el backend las implementa.
@@ -557,22 +563,79 @@ Decisión tomada para el backend real; **no es opcional**. `LocalAPI` no la nece
 
 ## Autenticación y roles
 
-La identidad es **Microsoft Entra ID** (un solo tenant). El cliente inicia sesión con MSAL (código de autorización con PKCE, en ventana emergente) y el servidor valida el token en **cada** petición; el cliente nunca decide el rol.
+Diseño acordado el 2026-11-30; **por implementar** en el backend y en el cliente (hasta entonces, el código valida solo Entra ID con App Roles).
 
-- **Token:** `Authorization: Bearer <access token>` con el scope del API (`acceso`, en `VITE_ENTRA_API_SCOPE` como `api://<client id>/acceso`; tokens v2). El servidor valida firma, emisor (tenant), audiencia (`aud`), el scope (`scp`) y el claim `roles`.
-- **App Roles** (definidos en Entra y asignados a usuarios en la Enterprise Application; con "asignación requerida" quien no tiene rol no entra): `Administrador` y `Lector`. Internamente son los roles `administrador` y `lector`. Sin ninguno de los dos no se puede usar la aplicación (el cliente muestra "Acceso restringido" y el servidor rechaza con `NO_AUTORIZADO`).
-- **Usuario:** `{ id, nombre, correo, rol }`, tomado del token.
-- **Modos del cliente** (`VITE_AUTH_MODE`, igual que `VITE_API_MODE` para el API): `local` (prototipo: usuario simulado, rol de `VITE_LOCAL_ROL`, por omisión `administrador`) y `entra` (`VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID` y `VITE_ENTRA_API_SCOPE`). En modo `local`, `LocalAPI` toma el rol del mismo "token" simulado, como lo haría el servidor al validar el real.
-- **Fuera de alcance por ahora:** permisos finos dentro del rol `Administrador` (quién puede agregar, editar o eliminar), que definirá el API en su propia base; y Microsoft Graph para el correo y los archivos reales (los usará el API con su propia identidad, nunca el usuario).
+La **autenticación** (quién es la persona) y la **autorización** (qué puede hacer) están separadas:
+
+| Acceso | Quién | Identidad que entrega |
+|---|---|---|
+| **SISEG** (sistema institucional de seguridad) | Todos los usuarios de SIGEP | `expediente` |
+| **Microsoft Entra ID** (un solo tenant) | Solo `administrador-ti` | `oid` |
+
+- **Alcance de SISEG:** solo autentica. Las cuentas y las contraseñas se administran en SISEG; SIGEP no crea cuentas ni guarda o registra contraseñas. Los roles viven en la base de SIGEP.
+- **Rol:** el servidor lo resuelve en **cada** petición a partir de la identidad, así que una baja o un cambio surten efecto de inmediato. Los encabezados `cve-rol` y `cvearea` de SISEG no otorgan ningún permiso.
+- **Token:** `Authorization: Bearer <token>`. El servidor elige el validador según el emisor (dato aún sin verificar, que solo sirve para elegir) y ese validador comprueba el token completo. En Entra: firma, emisor (tenant), audiencia (`aud`), scope `acceso` (`scp`; `api://<client id>/acceso`, tokens v2) y que el `oid` esté en la configuración. En SISEG: el validador institucional y el expediente.
+- **`administrador-ti`:** se define **solo en la configuración del servidor**, como entradas `{ clave, nombre, oid?, expediente? }`; ninguna operación del API puede otorgarlo, editarlo ni quitarlo. La misma entrada admite los dos accesos y su `id` es `ti:<clave>` con cualquiera de ellos. Debe haber al menos dos personas en producción, y todas con `expediente` antes del retiro de Microsoft.
+- **Sin rol:** una identidad válida sin registro, o con el usuario inactivo, recibe `rol: null`; el cliente muestra "Acceso restringido" y toda operación distinta de `obtenerUsuario` responde `NO_AUTORIZADO`.
+- **Sesión de SISEG en el cliente:** el token se guarda en `sessionStorage` (nunca en una cookie compartida del dominio); se renueva a los 90 minutos de uso y la sesión se cierra tras 30 minutos de inactividad. Estos valores provienen de la plantilla institucional y se confirman con TI.
+- **Modos del cliente** (`VITE_AUTH_MODE`): `local` (prototipo: identidad simulada; `VITE_LOCAL_ROL` = `administrador` por omisión, `lector` o `administrador-ti`) e `institucional` (SISEG y Entra a la vez: `VITE_SISEG_URL`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_API_SCOPE`). `institucional` sustituye a `entra`.
+- **SISEG simulado del backend:** solo para desarrollo y pruebas; el API no arranca si está activo en cualquier otro ambiente.
+- **Autoría:** `creadoPor`, `modificadoPor` y `movidoPor` guardan el `id` del usuario de SIGEP. Los registros anteriores conservan el identificador con el que se crearon.
+
+### Usuario
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | string | Asignado por el servidor (`usr_<uuid>`). |
+| `expediente` | int | Expediente de SISEG, positivo y único. No cambia después de registrarlo. No puede ser el de un `administrador-ti`. |
+| `nombre` | string | Obligatorio, máx. 200. |
+| `correo` | string \| null | Opcional; formato válido y único. |
+| `rol` | string | `administrador` · `lector`. |
+| `activo` | bool | Empieza en `true`. Los usuarios se desactivan; nunca se borran. |
+| `version`, `creadoEn`, `creadoPor`, `modificadoEn`, `modificadoPor` | | Control de versiones y autoría, del servidor. |
+
+### EventoAcceso (bitácora de accesos)
+
+Se registra en la misma transacción que el cambio; no se edita ni se borra.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | string | Asignado por el servidor. |
+| `accion` | string | `registrado` · `editado` · `rol-cambiado` · `desactivado` · `reactivado`. |
+| `usuarioId`, `usuarioNombre`, `expediente` | | Usuario afectado, como era al registrar el evento. |
+| `antes`, `despues` | objeto \| null | Solo los campos que cambiaron. |
+| `autorId`, `autorNombre` | string | Quién hizo el cambio. |
+| `fecha` | string | Timestamp. |
+
+Si una edición cambia varias cosas (por ejemplo, el nombre y el rol), se registra un evento por cada acción.
+
+### Operaciones de usuarios
+
+| Operación | Entrada | Salida | Errores |
+|---|---|---|---|
+| `obtenerUsuario()` | — | `{ id, nombre, correo, rol, origen }` del token. `origen`: `siseg` · `entra` (`local` en `LocalAPI`). Sin registro activo: `rol: null` e `id` propio de la identidad. | — |
+| `listarUsuarios()` | — | `Usuario[]` por nombre, incluidos los inactivos | `NO_AUTORIZADO` |
+| `registrarUsuario(datos)` | `{ expediente, nombre, correo?, rol }` | `Usuario` | `NO_AUTORIZADO`, `VALIDACION`, `DUPLICADO` |
+| `editarUsuario(id, version, cambios)` | `{ nombre?, correo?, rol?, activo? }` | `Usuario` | `NO_AUTORIZADO`, `NO_ENCONTRADO`, `VALIDACION`, `CONFLICTO`, `DUPLICADO`, `USUARIO_PROPIO`, `ULTIMO_ADMINISTRADOR` |
+| `listarBitacoraAccesos()` | — | `EventoAcceso[]`, del más reciente al más antiguo | `NO_AUTORIZADO` |
+
+- Las cuatro últimas son para `administrador-ti` y `administrador`. Ambos pueden nombrar administradores y lectores.
+- Nadie cambia su propio rol ni se desactiva (`USUARIO_PROPIO`). La regla de `ULTIMO_ADMINISTRADOR` aplica también a `administrador-ti`: para sustituir al último, primero se registra al nuevo.
+- La comprobación del último administrador y el cambio ocurren en una transacción serializable, para que dos cambios simultáneos no dejen el sistema sin administradores.
+- Registrar un expediente que ya existe, aunque esté inactivo, responde `DUPLICADO`: se reactiva con `editarUsuario`.
+- **Arranque:** con la base sin usuarios, `administrador-ti` registra al primer `administrador`, que después registra a los demás.
+
+**Fuera de alcance por ahora:** permisos finos dentro de `administrador` (vivirán en la base de SIGEP) y Microsoft Graph para el correo y los archivos reales (los usaría el API con su propia identidad, nunca el usuario).
 
 ## Permisos
 
-| Rol | Sesiones y puntos | Descarga de archivos | Confidenciales |
-|---|---|---|---|
-| `administrador` | Lectura y escritura (CRUD de puntos y de sesiones, lista, celebración, correo, panel de control) | Sí | Los ve |
-| `lector` | **Solo lectura**: ninguna operación de escritura (`NO_AUTORIZADO`), tampoco envíos de correo ni avisos. **Solo ve los puntos de una sesión cuando su lista está cerrada** (ver "Lista cerrada") | **No**: `descargarArchivo` responde `NO_AUTORIZADO`; la interfaz no ofrece descargas ni vistas previas de adjuntos | **Ocultos**: reciben el punto con su `numero` y `confidencial: true`, pero con `contenido: "CONFIDENCIAL"`, sin acuerdo y sin archivos. Así la numeración es la misma para todos y no se filtra el contenido. |
+| Rol | Sesiones y puntos | Archivos | Confidenciales | Usuarios y bitácora de accesos |
+|---|---|---|---|---|
+| `administrador-ti` | **Nada**: toda operación de negocio responde `NO_AUTORIZADO`, incluidos catálogos, sesiones, órgano y correo | Nada | Nada | Sí |
+| `administrador` | Lectura y escritura (CRUD de puntos y de sesiones, lista, celebración, correo, panel de control) | Los ve y los descarga | Los ve | Sí |
+| `lector` | **Solo lectura**: ninguna operación de escritura (`NO_AUTORIZADO`), tampoco envíos de correo ni avisos. **Solo ve los puntos de una sesión cuando su lista está cerrada** (ver "Lista cerrada") | **Los ve en el visor, sin descargarlos**: `descargarArchivo` le entrega el archivo (salvo el de un punto confidencial o de una lista abierta) y la interfaz no ofrece descargas | **Ocultos**: reciben el punto con su `numero` y `confidencial: true`, pero con `contenido: "CONFIDENCIAL"`, sin acuerdo y sin archivos. Así la numeración es la misma para todos y no se filtra el contenido. | No |
 
-- **Límite honesto:** el contenido de los puntos que el `lector` sí lee puede copiarse o capturarse, y los documentos Word automáticos (punto, orden del día, acta) se construyen en el cliente con datos que ya recibió; la interfaz le oculta sus descargas, pero impedirlas de verdad exige que el servidor real los genere. Lo mismo para "ver pero no descargar" un adjunto: los bytes llegan al navegador en cualquier caso.
+- **Límite honesto:** el contenido de los puntos que el `lector` sí lee puede copiarse o capturarse, y los documentos Word automáticos (punto, orden del día, acta) se construyen en el cliente con datos que ya recibió; la interfaz le oculta sus descargas, pero impedirlas de verdad exige que el servidor real los genere. Lo mismo para "ver pero no descargar" un adjunto: los bytes llegan al navegador en cualquier caso. Y que `administrador-ti` no vea el contenido vale para la aplicación: quien administre el servidor o la base de datos podría leerlo por fuera.
 - Las restricciones finas de lectura por remitente/colaborador están por definir; la regla siempre se aplica en el servidor.
 
 ## Pendiente de definir
@@ -580,5 +643,5 @@ La identidad es **Microsoft Entra ID** (un solo tenant). El cliente inicia sesi�
 - Estado de publicación de la sesión (`en preparación` → `publicado` → `celebrada`): si los lectores ven los puntos al crearse o al publicarse.
 - Administración de catálogos (hoy solo lectura; las filas se cargan por semilla).
 - Archivos en el servidor real: URLs firmadas, antivirus y cuotas totales (los límites por archivo y por punto ya están definidos arriba).
-- Autenticación (MSAL) y origen del rol.
-- Auditoría (bitácora de cambios).
+- Validación con un token real de SISEG, claves `CveSistema` y `CveModulo` de SIGEP y CORS (ver `REQUERIMIENTOS_SISEG.md`).
+- Auditoría (bitácora de cambios) de las operaciones de negocio; la de usuarios ya está definida.

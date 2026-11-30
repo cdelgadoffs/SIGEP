@@ -419,6 +419,18 @@ Reglas tomadas de `AvisoEdicionCorreo` de PlenoLOCAL ("notificar cambios al remi
 - **`BotonCerrarLista`:** con avisos pendientes dice "Notificar cambios para cerrar lista" y, en vez de pedir confirmación, abre la bandeja.
 - **Pendiente:** definir con el usuario el contenido del correo (asunto, cuerpo, copia); entonces el envío creará un `CorreoEnviado` real y las plantillas se gestionarán desde Email (por ahora solo hay las que se crean en Configuración > Plantillas). La futura conversión de Email en una page se decidirá más adelante.
 
+## Diseño acordado: SISEG y Entra ID (por implementar)
+
+Decidido el 2026-11-30; se desarrolla en la rama `SISEG`. Contrato en `docs/CONTRATO_API.md` ("Autenticación y roles", "Permisos"); requerimientos para TI en `docs/REQUERIMIENTOS_SISEG.md` y `docs/REQUERIMIENTOS_ENTRA.md`. **Nada de esta sección está en el código todavía**: lo que hoy existe está en "Estado actual de la autenticación y los roles". Al implementar cada parte se pasa a esa sección.
+
+- **Dos accesos:** SISEG (expediente) para todos los usuarios y Entra ID solo para `administrador-ti`. Ambos solo autentican: el rol lo resuelve el API en cada petición con su propia base, o con su configuración en el caso de `administrador-ti`. No se adopta la plantilla institucional `OAJ.Template`; el backend sigue siendo SIGEP-bk en .NET 10 y solo integra el paquete de SISEG.
+- **`administrador-ti`** gestiona usuarios y consulta la bitácora de accesos; no ve ningún dato de negocio. `administrador` conserva todo lo actual y también gestiona usuarios (nombra administradores y lectores).
+- **`services/auth.js`** ofrecerá los dos accesos a la vez (`Auth/SisegAuth.js`, nuevo, y `Auth/EntraAuth.js`, que dejará de leer el rol del token) y recordará cuál está en uso; `LocalAuth` simulará también `administrador-ti`. `services/api.js` gana `obtenerUsuario`, `listarUsuarios`, `registrarUsuario`, `editarUsuario` y `listarBitacoraAccesos`, con las reglas en `LocalAPI/reglas.js`.
+- **`AuthContext`** tomará la identidad de `services/auth` y el rol de `obtenerUsuario`. **`UsuariosContext`** (nuevo) será el espejo de usuarios y bitácora.
+- **`AccesoGate`** mostrará a `administrador-ti` la page `AdministracionTI` **fuera** de los proveedores de negocio: su navegador no debe pedir puntos, órgano ni correo. `UsuariosProvider` se monta por separado en cada rama. `AdministracionTI` no pertenece al mapa `PAGES` de `App.jsx`.
+- **`LoginGate`** montará `widgets/FormularioAcceso` (usuario y contraseña de SISEG; la contraseña nunca se guarda, tampoco en borradores) y un enlace discreto "Administración TI" para Entra.
+- **Widgets:** `FormularioUsuario`, `ListaUsuarios` y `BitacoraAccesos` van en `components/widgets/`, **no** en `panelcontrol/`, porque se montan en `Sidebar5` y en `AdministracionTI`; reciben del anfitrión la variante clara u oscura. Solo `panelcontrol/Usuarios`, que los ensambla, es exclusivo de `Sidebar5` (una fila en `ITEMS_PANEL_CONTROL`).
+
 ## Estado actual de la autenticación y los roles (referencia funcional)
 
 Contrato en `docs/CONTRATO_API.md` ("Autenticación y roles", "Permisos") y requerimientos para TI en `docs/REQUERIMIENTOS_ENTRA.md`.
