@@ -106,7 +106,7 @@ Un `Documento` es un **documento ProseMirror/TipTap en JSON** (`{ type: 'doc', c
 - **Carpetas:** `crearPunto` y `adjuntarArchivos` reciben cada archivo como un binario suelto o como `{ archivo, ruta }` (el cliente arma la `ruta` al elegir una carpeta o al arrastrarla; se conserva la estructura de subcarpetas). Cada archivo de la carpeta cuenta para los límites de arriba. La `ruta` se normaliza (`\` → `/`, sin `/` inicial ni final) y se rechaza con `ARCHIVO_INVALIDO` si contiene `..` o tramos vacíos, tiene más de 8 niveles o más de 260 caracteres. Un mismo nombre puede repetirse en carpetas distintas. Si un lote supera algún límite se rechaza completo (no se adjunta nada).
 - **Numeración de los archivos (derivada, `Archivo.numero`):** los archivos automáticos y los **sueltos** (sin `ruta`) llevan una sola secuencia, en este orden: primero los automáticos (el Word del punto, o el del orden del día o el acta en los puntos fijos) y después los sueltos por `orden`; empieza en el `primerNumeroArchivo` de la sección del punto (1 por omisión; **2 en Tomas de nota/Licencias**, para reservar el 1 a un documento nuevo que se agregará después). Los archivos **de una carpeta** se numeran del 1 al n **dentro de su carpeta**, por `orden`. Los archivos de un punto se devuelven en ese orden: automáticos, sueltos y luego cada carpeta (por nombre). El Word automático del punto lleva el número en su nombre (`02-Punto de acuerdo_PLE006.docx`); en el ZIP de archivos de sesión cada archivo adjunto lleva su número como prefijo (`03-Oficio.pdf`, `Anexos/01-uno.pdf`).
 - **Archivos informativos:** `adjuntarArchivos(puntoId, archivos, { informativo: true })` marca los archivos como `informativo`. Siguen las reglas de siempre (tipos, 100 MB, cuentan para el máximo de 30, solo con la sesión abierta, solo el administrador, `eliminarArchivo` los quita), pero **no participan en nada más**: no llevan `numero`, no entran en `reordenarArchivos`, no van en el ZIP de archivos de sesión ni se ofrecen para adjuntar a un correo, y la interfaz solo los muestra en la card del punto de la page Sesión, en una vista de solo lectura.
-- El contenido binario nunca viaja dentro del `Punto`: se obtiene con `descargarArchivo`. El caché del cliente guarda solo los metadatos.
+- El contenido binario nunca viaja dentro del `Punto`: se obtiene con `descargarArchivo`. El caché del cliente guarda solo los metadatos. En el servidor real los archivos se suben **por partes** y se descargan por rangos (ver "Subida y descarga de archivos en el servidor real").
 
 **Archivos automáticos (derivados al leer, no se guardan).** Además de los archivos adjuntos, `listarPuntos` agrega al principio de `Punto.archivos` unos `Archivo` con `autogenerado: true` y un `origen`, que representan documentos que se **generan a partir de los datos** (nunca se guardan, así que siempre están al día y no hay nada que reemplazar):
 
@@ -539,6 +539,21 @@ Notas de comportamiento:
 | (chequeo de salud, sin token) | `GET /salud` |
 
 Las demás operaciones se agregan aquí a medida que el backend las implementa.
+
+### Subida y descarga de archivos en el servidor real (obligatorio)
+
+Decisión tomada para el backend real; **no es opcional**. `LocalAPI` no la necesita (todo vive en el navegador), pero `ServerConnection` y el backend la implementan así desde el primer día. Las firmas de `crearPunto`, `adjuntarArchivos` y `guardarPuntoBorrador` **no cambian** para `context/`: la subida por partes vive dentro de `ServerConnection`.
+
+- **Subida por partes (chunked upload), siempre**, no solo para archivos grandes: pasa por el proxy corporativo y por los límites de tamaño de IIS y Kestrel (unos 30 MB por omisión) sin subirlos, permite reintentar solo el pedazo que falló, reanudar tras un corte y mostrar el avance real.
+  1. `POST /subidas` con `{ nombre, tamano, tipo, ruta? }` → `{ subidaId, tamanoParte }`. El servidor valida desde aquí tipo y tamaño (`ARCHIVO_INVALIDO`) y el permiso (`NO_AUTORIZADO`).
+  2. `PUT /subidas/{subidaId}/partes/{n}` con el binario de la parte (partes de 5 MB, numeradas desde 1; se pueden enviar varias en paralelo y repetir una parte es idempotente).
+  3. `GET /subidas/{subidaId}` → partes recibidas, para reanudar.
+  4. `POST /subidas/{subidaId}/completar` (opcional `sha256` del archivo) → el servidor une las partes, comprueba tamaño e integridad y deja el archivo en una zona temporal.
+  5. La operación del punto (`crearPunto`, `adjuntarArchivos`, `guardarPuntoBorrador`, `editarPuntoBorrador`) recibe los `subidaId` completados en lugar de los binarios y, **en una sola transacción**, mueve los archivos a su lugar definitivo y registra sus metadatos. Así un lote se acepta o se rechaza completo, como hoy.
+  6. `DELETE /subidas/{subidaId}` cancela; las subidas sin completar o sin usar se borran solas tras 24 horas.
+- **Almacenamiento:** el archivo **completo** se guarda en la carpeta del servidor (u otro almacenamiento que defina infraestructura), con un nombre interno (el `id`, nunca el nombre del usuario, para evitar rutas maliciosas o choques); la base de datos guarda la referencia y los metadatos (`Archivo`). El servidor escribe las partes a disco a medida que llegan; nunca tiene el archivo completo en memoria.
+- **Descarga:** `descargarArchivo` responde con streaming y admite **peticiones por rangos** (HTTP `Range`, `Accept-Ranges: bytes`), para reanudar descargas y abrir un PDF sin bajarlo completo.
+- Los límites de siempre se mantienen (100 MB por archivo, 30 por punto, tipos permitidos); el cliente los valida por comodidad y el servidor los vuelve a validar al iniciar y al completar.
 
 ## Autenticación y roles
 
