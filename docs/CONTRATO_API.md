@@ -242,8 +242,8 @@ El **orden** de cada catálogo es significativo: es el orden en que el cliente l
 | Catálogo | Atributos | Valores actuales |
 |---|---|---|
 | `secciones` | `soloPuntosFijos: bool` (opcional; la sección solo contiene puntos fijos: `crearPunto` y cambiar un punto a ella se rechazan con `VALIDACION`; hoy `actas`), `primerNumeroArchivo: number` (opcional; número del primer archivo en la numeración de los archivos de sus puntos, 1 por omisión; `tomas-de-nota-licencias` lleva 2, ver "Numeración de los archivos"), `plantillaPorOmision: string` (opcional; `id` de `plantillasActa` con que arranca un punto nuevo de esa sección; solo `tomas-de-nota-licencias` la lleva, con `proyecto`; sin ella, la primera plantilla), `requiereAcuerdo: bool`, `admiteConListaCerrada: bool` (solo `asuntos-generales`), `permiteCambiarSeccion: bool` (solo `asuntos-generales`: el formulario ofrece elegir la sección al crear), `excluidaDelActa: bool` (solo `asuntos-generales`: sus puntos no entran al acta), `sinTituloEnDocumento: bool` (`actas` y `asuntos-generales`: en el documento del orden del día no llevan encabezado de sección) | En este orden: `actas`, `proyectos-de-acuerdo`, `tomas-de-nota-licencias`, `informes` (false), `asuntos-generales` (todas las demás: true) |
-| `categorias` | — | `pleno`, `direcciones` (Direcciones generales), `comisiones` |
-| `remitentes` | `categoria: string` (id de `categorias`) | Pleno; DGEJ, DEGETD, DGTI, DGJJ, DGIPDI, DGRH (direcciones); Administración, Creación de nuevos órganos, Adscripción, Carrera judicial, Presupuesto (comisiones). La categoría de un punto no se guarda: se deduce de su remitente |
+| `categorias` | — | `pleno`, `comisiones`, `coordinaciones`, `unidades`, `secretarias` (Secretarías ejecutivas), `direcciones` (Direcciones generales) |
+| `remitentes` | `categoria: string` (id de `categorias`) | Los 50 remitentes del órgano (Pleno, comisiones, coordinaciones, unidades, secretarías ejecutivas y direcciones generales, con su nombre completo; la lista está en la semilla). La categoría de un punto no se guarda: se deduce de su remitente |
 | `tiposVoto` | `frase: string` (texto del voto en el resultado), `votosRequeridos: number` (si existe, el voto exige ese número de integrantes del quórum), `sinVotacion: bool` (no aplica tipo de votación), `admitePrecision: bool` | `unanimidad` (admite precisión), `mayoria-4` (1 voto), `mayoria-3` (2 votos), `retirar` (sin votación) |
 | `tiposVotacion` | `admitePrecision: bool` | `economica`, `concurrente` (admite precisión) |
 | `estadosVoto` | — | `aprueba`, `acuerda` |
@@ -425,7 +425,7 @@ Una entrada de la papelera es un `Punto` sin `sesionId`, con estos campos más: 
 | `eliminarPunto(id)` | id de punto | — | Los de siempre (`LISTA_CERRADA`, `SESION_CELEBRADA`…). **Ya no borra:** el punto pasa a la papelera con `motivo: "eliminado"`. |
 | `celebrarSesion(id)` | id de sesión | Sesión celebrada | Los puntos **sin tratar** de la sesión pasan a la papelera con `motivo: "pendiente"`, en la misma transacción que la celebración. |
 | `listarPapelera()` | — | Entradas de toda la papelera, la más reciente primero | — |
-| `restaurarPunto(id, sesionId)` | id de la entrada y sesión destino | `Punto` ya en la lista de esa sesión (al final de su sección, sin tratar y sin votación) | `NO_AUTORIZADO`, `NO_ENCONTRADO`, `SESION_CELEBRADA`, `SESION_VENCIDA`, `SESION_COMENZADA`, `LISTA_CERRADA`, `VALIDACION` |
+| `restaurarPunto(id, sesionId)` | id de la entrada y sesión destino | `Punto` ya en la lista de esa sesión (al final de su sección, tratado y sin votación) | `NO_AUTORIZADO`, `NO_ENCONTRADO`, `SESION_CELEBRADA`, `SESION_VENCIDA`, `SESION_COMENZADA`, `LISTA_CERRADA`, `VALIDACION` |
 
 - `retirarPunto` solo antes de **comenzar** la sesión (`SESION_COMENZADA` después); no aplica a puntos fijos (`VALIDACION`) ni a puntos ya tratados (`PUNTO_TRATADO`); es idempotente y borra el aviso de edición pendiente del punto. `eliminarPunto` también borra su aviso.
 - `restaurarPunto`: la sesión destino debe estar abierta y no haber comenzado. Si es una sesión **distinta de la de origen** y tiene la lista cerrada, se rechaza con `LISTA_CERRADA` salvo en las secciones que `admiteConListaCerrada` (igual que crear un punto); si es la **misma sesión de origen** se permite (deshacer un retiro sin reabrir la lista).
@@ -542,9 +542,21 @@ Notas de comportamiento:
 | `registrarUsuario(datos)` | `POST /usuarios` con `{ expediente, nombre, correo, rol }` |
 | `editarUsuario(id, version, cambios)` | `PUT /usuarios/{id}` con `{ version, nombre?, correo?, rol?, activo? }` |
 | `listarBitacoraAccesos()` | `GET /bitacora-accesos` |
+| `listarIntegrantes()` | `GET /integrantes` |
+| `crearIntegrante(datos)` | `POST /integrantes` |
+| `editarIntegrante(id, version, cambios)` | `PUT /integrantes/{id}` con `{ version, ...cambios }` |
+| `eliminarIntegrante(id)` | `DELETE /integrantes/{id}` (responde 204) |
+| `obtenerSecretarioEjecutivo()` | `GET /secretario-ejecutivo` (sin secretario responde `null`) |
+| `guardarSecretarioEjecutivo(datos)` | `PUT /secretario-ejecutivo` |
+| `eliminarSecretarioEjecutivo()` | `DELETE /secretario-ejecutivo` (responde 204; idempotente) |
 | (chequeo de salud, sin token) | `GET /salud` |
 
 Las demás operaciones se agregan aquí a medida que el backend las implementa.
+
+Estado parcial del backend:
+- `agregarVacaciones` y `quitarVacaciones` tienen ruta en esta tabla, pero el backend aún no las expone (responde 404).
+- `eliminarIntegrante` todavía no comprueba `EN_USO` ni limpia el quórum de las votaciones y las ausencias: se agrega cuando existan puntos, votaciones y asistencia en el servidor.
+- **Catálogos:** mientras no haya administración de catálogos, la semilla (`Semillas/catalogos.json` del backend, exportada de `LocalAPI/semilla.js` con `scripts/exportar-catalogos.mjs`) es la fuente: cada vez que se aplican las migraciones, el servidor agrega, corrige y quita filas para que la tabla coincida con ella.
 
 ### Subida y descarga de archivos en el servidor real (obligatorio)
 
