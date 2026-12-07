@@ -3,7 +3,7 @@ import {
   STORE_SESIONES, STORE_PUNTOS, STORE_PAPELERA, STORE_CATALOGOS, STORE_ARCHIVOS, STORE_CALENDARIOS, STORE_INTEGRANTES, STORE_SECRETARIO,
   STORE_CONTACTOS_CORREO, STORE_PLANTILLAS_CORREO, STORE_LISTAS_CORREO, STORE_CORREOS_REMITENTES, STORE_CORREOS_ENVIADOS, STORE_AVISOS_EDICION,
   STORE_GENERACIONES, STORE_ARCHIVO_SESIONES, STORE_ARCHIVO_PUNTOS, STORE_ARCHIVO_BINARIOS, STORE_HISTORIAL, STORE_ARCHIVO_HISTORIAL,
-  obtenerTodos, obtener, guardar, escribirVarios,
+  obtenerTodos, obtener, guardar, escribirVarios, alCambiar, reemplazarTodo,
 } from './db.js';
 import {
   usuarioActual, exigirEscritura, exigirDescarga, puedeVerConfidencial, puedeVerLista,
@@ -12,7 +12,7 @@ import {
   esPuntoFijo, analizarPuntoFijo, exigirNoFijo, exigirListaAbierta, validarVotacion, decorarPunto, engroseDePunto, generarPuntosFijos, ordenarPuntosDocumento, ocultarConfidencial,
   entradasDeArchivos, validarArchivos, prepararArchivos,
   combinarCambios, validarHoraDelDia, conHoraDelDia, fechasDisponiblesExtraordinaria, tipoDeSesion, decorarIntegrante, validarIntegrante, exigirEspacioEnQuorum, validarSecretario,
-  validarClaveBloqueActa, validarDocumento, nuevoEventoPunto, eventoCreacionSintetico, numerarArchivos, exigirSeccionAbierta, validarContactoCorreo, validarPlantillaCorreo, validarListaCorreo, validarCorreoRemitente, validarEnvioCorreo, textoPlanoDeDoc, diferenciaTexto, archivosAutomaticosDe,
+  validarClaveBloqueActa, docDesdeTexto, validarDocumento, nuevoEventoPunto, eventoCreacionSintetico, numerarArchivos, exigirSeccionAbierta, validarContactoCorreo, validarPlantillaCorreo, validarListaCorreo, validarCorreoRemitente, validarEnvioCorreo, textoPlanoDeDoc, diferenciaTexto, archivosAutomaticosDe,
 } from './reglas.js';
 
 async function estadoDeSesion(sesionId) {
@@ -1359,4 +1359,65 @@ export async function descartarAvisoEdicion(id) {
   exigirEscritura();
   if (!(await obtener(STORE_AVISOS_EDICION, id))) throw new ApiError('NO_ENCONTRADO', 'El aviso no existe.');
   await escribirVarios({ borrar: [{ store: STORE_AVISOS_EDICION, id }] });
+}
+
+const VERSION_PUBLICACION = 1;
+
+function sinCampo(objeto, campo) {
+  const copia = { ...objeto };
+  delete copia[campo];
+  return copia;
+}
+
+function puntoPublicable(p) {
+  if (!p.confidencial) return p;
+  return {
+    ...p, contenidoDoc: docDesdeTexto('CONFIDENCIAL'), acuerdoDoc: docDesdeTexto(''), introDoc: null, puenteDoc: null,
+    bloquesActa: [], considerandosFijos: [], archivos: [], votacion: null, nombreCarpeta: null,
+  };
+}
+
+export async function exportarPublicacion() {
+  exigirEscritura();
+  const sesiones = await obtenerTodos(STORE_SESIONES);
+  const visibles = new Set(sesiones.filter((s) => s.listaCerrada || s.celebrada).map((s) => s.id));
+  const puntos = (await obtenerTodos(STORE_PUNTOS)).filter((p) => visibles.has(p.sesionId));
+  const abiertos = new Set(puntos.filter((p) => !p.confidencial).map((p) => p.id));
+  const binarios = (await obtenerTodos(STORE_ARCHIVOS)).filter((a) => abiertos.has(a.puntoId));
+  return {
+    version: VERSION_PUBLICACION,
+    publicadoEn: new Date().toISOString(),
+    publicadoPor: usuarioActual().nombre ?? usuarioActual().id,
+    stores: {
+      [STORE_SESIONES]: sesiones.map((s) => sinCampo(s, 'actaBloques')),
+      [STORE_PUNTOS]: puntos.map(puntoPublicable),
+      [STORE_HISTORIAL]: (await obtenerTodos(STORE_HISTORIAL)).filter((e) => abiertos.has(e.puntoId)),
+      [STORE_CALENDARIOS]: await obtenerTodos(STORE_CALENDARIOS),
+      [STORE_INTEGRANTES]: await obtenerTodos(STORE_INTEGRANTES),
+      [STORE_SECRETARIO]: await obtenerTodos(STORE_SECRETARIO),
+      [STORE_CATALOGOS]: await obtenerTodos(STORE_CATALOGOS),
+      [STORE_ARCHIVOS]: binarios.map((a) => sinCampo(a, 'blob')),
+    },
+    archivos: binarios.map((a) => ({ id: a.id, blob: a.blob })),
+  };
+}
+
+export async function cargarPublicacion(paquete) {
+  if (usuarioActual().rol !== 'lector') {
+    throw new ApiError('NO_AUTORIZADO', 'Solo un lector puede cargar una publicación.');
+  }
+  if (paquete?.version !== VERSION_PUBLICACION || !paquete.stores || !Array.isArray(paquete.archivos)) {
+    throw new ApiError('VALIDACION', 'La publicación no es válida o es de otra versión de SIGEP.');
+  }
+  if (!Array.isArray(paquete.stores[STORE_CATALOGOS]) || paquete.stores[STORE_CATALOGOS].length === 0) {
+    throw new ApiError('VALIDACION', 'La publicación no trae los catálogos.');
+  }
+  const blobs = new Map(paquete.archivos.map((a) => [a.id, a.blob]));
+  const registros = (paquete.stores[STORE_ARCHIVOS] ?? []).filter((r) => blobs.has(r.id)).map((r) => ({ ...r, blob: blobs.get(r.id) }));
+  await reemplazarTodo({ ...paquete.stores, [STORE_ARCHIVOS]: registros });
+  return { publicadoEn: paquete.publicadoEn };
+}
+
+export function suscribirCambios(fn) {
+  return alCambiar(fn);
 }

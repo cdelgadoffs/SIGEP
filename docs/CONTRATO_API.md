@@ -488,6 +488,19 @@ Notas de comportamiento:
 - `editarPunto` con `version` distinta de la actual → `CONFLICTO` (el cliente debe recargar). Solo se modifican los campos permitidos del punto; el resultado se valida completo.
 - Una sesión **celebrada es inmutable**: no admite crear, editar ni eliminar puntos.
 
+### Publicación en carpeta (solo modo prototipo)
+Puente temporal mientras no hay servidor: el administrador publica una copia de solo lectura en una carpeta compartida (por ejemplo, de OneDrive) y los lectores la cargan en su navegador. Solo existe en `LocalAPI`; `ServerConnection` responde `NO_IMPLEMENTADO` y se retira junto con `LocalAPI` al conectar el servidor real.
+
+| Operación | Entrada | Salida | Errores |
+|---|---|---|---|
+| `exportarPublicacion()` | — | `{ version: 1, publicadoEn, publicadoPor, stores, archivos }` | `NO_AUTORIZADO` (no administrador) |
+| `cargarPublicacion(paquete)` | el objeto anterior, con el `blob` de cada archivo | `{ publicadoEn }` | `NO_AUTORIZADO` (no lector), `VALIDACION` (paquete inválido) |
+| `suscribirCambios(fn)` | función sin argumentos | función para cancelar | — |
+
+- **Lo que se publica es la vista del lector**, nunca más: sesiones (sin `actaBloques`), calendarios, integrantes, SEPLE, catálogos y, de las sesiones con la lista cerrada o celebradas, sus puntos con su historial y sus archivos. Los puntos confidenciales van ocultos (contenido "CONFIDENCIAL", sin acuerdo, hoja, votación, archivos ni historial). No se publican la papelera, los avisos de edición, el correo ni lo archivado por el calendario.
+- `cargarPublicacion` reemplaza todos los datos del navegador del lector por los del paquete, en una sola transacción.
+- `suscribirCambios` avisa tras cada escritura de datos, para publicar de nuevo.
+
 ## Códigos de error
 
 | Código | Cuándo |

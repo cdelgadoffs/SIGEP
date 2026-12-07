@@ -73,4 +73,7 @@ export const {
   enviarAvisoEdicion,
   descartarAvisoEdicion,
   listarHistorialPunto,
+  exportarPublicacion,
+  cargarPublicacion,
+  suscribirCambios,
 } = implementacion;

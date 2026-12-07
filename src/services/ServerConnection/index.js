@@ -109,3 +109,7 @@ export const listarAvisosEdicion = () => noImplementado();
 export const enviarAvisoEdicion = () => noImplementado();
 export const descartarAvisoEdicion = () => noImplementado();
 export const listarHistorialPunto = () => noImplementado();
+
+export const exportarPublicacion = () => noImplementado();
+export const cargarPublicacion = () => noImplementado();
+export const suscribirCambios = () => () => {};
