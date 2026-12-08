@@ -493,11 +493,11 @@ Puente temporal mientras no hay servidor: el administrador publica una copia de 
 
 | Operación | Entrada | Salida | Errores |
 |---|---|---|---|
-| `exportarPublicacion()` | — | `{ version: 1, publicadoEn, publicadoPor, stores, archivos }` | `NO_AUTORIZADO` (no administrador) |
+| `exportarPublicacion()` | — | `{ version: 2, publicadoEn, publicadoPor, general, sesiones, archivos }` (`general`: calendarios, integrantes, SEPLE y catálogos; `sesiones`: un objeto por sesión con `id`, la sesión, sus puntos, su historial y los metadatos de sus archivos) | `NO_AUTORIZADO` (no administrador) |
 | `cargarPublicacion(paquete)` | el objeto anterior, con el `blob` de cada archivo | `{ publicadoEn }` | `NO_AUTORIZADO` (no lector), `VALIDACION` (paquete inválido) |
 | `suscribirCambios(fn)` | función sin argumentos | función para cancelar | — |
 
-- **Lo que se publica es la vista del lector**, nunca más: sesiones (sin `actaBloques`), calendarios, integrantes, SEPLE, catálogos y, de las sesiones con la lista cerrada o celebradas, sus puntos con su historial y sus archivos. Los puntos confidenciales van ocultos (contenido "CONFIDENCIAL", sin acuerdo, hoja, votación, archivos ni historial). No se publican la papelera, los avisos de edición, el correo ni lo archivado por el calendario.
+- **Se publica un respaldo por sesión**: cada sesión (sin `actaBloques`) con todos sus puntos, su historial y sus archivos, cualquiera que sea el estado de su lista; además calendarios, integrantes, SEPLE y catálogos. Al leer, el lector sigue sujeto a las reglas de siempre: no ve los puntos de una lista abierta (`puedeVerLista`). Los puntos confidenciales van ocultos (contenido "CONFIDENCIAL", sin acuerdo, hoja, votación, archivos ni historial). No se publican la papelera, los avisos de edición, el correo ni lo archivado por el calendario.
 - `cargarPublicacion` reemplaza todos los datos del navegador del lector por los del paquete, en una sola transacción.
 - `suscribirCambios` avisa tras cada escritura de datos, para publicar de nuevo.
 

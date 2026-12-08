@@ -1,9 +1,10 @@
 const DB_NAME = 'CarpetaPublicacion';
 const STORE = 'carpetas';
 const INDICE = 'indice.json';
-const DIR_PUBLICACIONES = 'publicaciones';
+const GENERAL = 'general.json';
+const DIR_SESIONES = 'sesiones';
 const DIR_ARCHIVOS = 'archivos';
-const CONSERVAR = 2;
+const DIR_ANTERIOR = 'publicaciones';
 
 export const soportada = () => typeof window !== 'undefined' && 'showDirectoryPicker' in window;
 
@@ -66,50 +67,70 @@ async function leerIndice(carpeta) {
   }
 }
 
-export async function escribirPublicacion(carpeta, { archivos, ...datos }) {
-  const dirPublicaciones = await carpeta.getDirectoryHandle(DIR_PUBLICACIONES, { create: true });
+async function leerTexto(directorio, nombre) {
+  try {
+    return await (await (await directorio.getFileHandle(nombre)).getFile()).text();
+  } catch {
+    return null;
+  }
+}
+
+async function escribirSiCambio(directorio, nombre, texto) {
+  if ((await leerTexto(directorio, nombre)) === texto) return;
+  await escribirArchivo(directorio, nombre, texto);
+}
+
+const nombreSesion = (id) => `${id}.json`;
+
+export async function escribirPublicacion(carpeta, { archivos, general, sesiones, ...datos }) {
+  const dirSesiones = await carpeta.getDirectoryHandle(DIR_SESIONES, { create: true });
   const dirArchivos = await carpeta.getDirectoryHandle(DIR_ARCHIVOS, { create: true });
   const existentes = new Set(await nombresEn(dirArchivos));
   for (const { id, blob } of archivos) {
     if (!existentes.has(id)) await escribirArchivo(dirArchivos, id, blob);
   }
 
-  const id = datos.publicadoEn.replace(/[:.]/g, '-');
-  await escribirArchivo(dirPublicaciones, `${id}.json`, JSON.stringify({ ...datos, archivos: archivos.map((a) => a.id) }));
-  const anterior = await leerIndice(carpeta);
-  const recientes = [id, ...(anterior?.recientes ?? []).filter((r) => r !== id)].slice(0, CONSERVAR);
-  await escribirArchivo(carpeta, INDICE, JSON.stringify({ version: datos.version, publicacion: id, publicadoEn: datos.publicadoEn, publicadoPor: datos.publicadoPor, recientes }));
+  await escribirSiCambio(carpeta, GENERAL, JSON.stringify(general, null, 2));
+  for (const sesion of sesiones) {
+    await escribirSiCambio(dirSesiones, nombreSesion(sesion.id), JSON.stringify(sesion, null, 2));
+  }
 
-  const enUso = new Set();
-  for (const reciente of recientes) {
-    try {
-      const contenido = JSON.parse(await (await (await dirPublicaciones.getFileHandle(`${reciente}.json`)).getFile()).text());
-      contenido.archivos.forEach((a) => enUso.add(a));
-    } catch {
-      archivos.forEach((a) => enUso.add(a.id));
-    }
+  const id = datos.publicadoEn.replace(/[:.]/g, '-');
+  const ids = sesiones.map((s) => s.id);
+  await escribirArchivo(carpeta, INDICE, JSON.stringify({
+    version: datos.version, publicacion: id, publicadoEn: datos.publicadoEn, publicadoPor: datos.publicadoPor, sesiones: ids,
+  }, null, 2));
+
+  const vigentes = new Set(ids.map(nombreSesion));
+  for (const nombre of await nombresEn(dirSesiones)) {
+    if (!vigentes.has(nombre)) await dirSesiones.removeEntry(nombre).catch(() => {});
   }
-  for (const nombre of await nombresEn(dirPublicaciones)) {
-    if (!recientes.includes(nombre.replace(/\.json$/, ''))) await dirPublicaciones.removeEntry(nombre).catch(() => {});
-  }
+  const enUso = new Set(archivos.map((a) => a.id));
   for (const nombre of await nombresEn(dirArchivos)) {
     if (!enUso.has(nombre)) await dirArchivos.removeEntry(nombre).catch(() => {});
   }
+  await carpeta.removeEntry(DIR_ANTERIOR, { recursive: true }).catch(() => {});
   return { id, publicadoEn: datos.publicadoEn };
 }
 
 export async function ultimaPublicacion(carpeta) {
   const indice = await leerIndice(carpeta);
-  return indice?.publicacion ? indice : null;
+  return indice?.publicacion && Array.isArray(indice.sesiones) ? indice : null;
 }
 
-export async function leerPublicacion(carpeta, id) {
-  const dirPublicaciones = await carpeta.getDirectoryHandle(DIR_PUBLICACIONES);
-  const datos = JSON.parse(await (await (await dirPublicaciones.getFileHandle(`${id}.json`)).getFile()).text());
+export async function leerPublicacion(carpeta) {
+  const indice = await ultimaPublicacion(carpeta);
+  if (!indice) throw new Error('La carpeta no tiene publicaciones de SIGEP.');
+  const general = JSON.parse(await leerTexto(carpeta, GENERAL));
+  const dirSesiones = await carpeta.getDirectoryHandle(DIR_SESIONES);
+  const sesiones = [];
+  for (const id of indice.sesiones) {
+    sesiones.push(JSON.parse(await leerTexto(dirSesiones, nombreSesion(id))));
+  }
   const dirArchivos = await carpeta.getDirectoryHandle(DIR_ARCHIVOS);
   const archivos = [];
-  for (const archivoId of datos.archivos) {
-    archivos.push({ id: archivoId, blob: await (await dirArchivos.getFileHandle(archivoId)).getFile() });
+  for (const { id } of sesiones.flatMap((s) => s.archivos ?? [])) {
+    archivos.push({ id, blob: await (await dirArchivos.getFileHandle(id)).getFile() });
   }
-  return { ...datos, archivos };
+  return { version: indice.version, publicadoEn: indice.publicadoEn, publicadoPor: indice.publicadoPor, general, sesiones, archivos };
 }

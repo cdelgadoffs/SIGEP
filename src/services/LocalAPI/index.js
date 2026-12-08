@@ -1361,7 +1361,7 @@ export async function descartarAvisoEdicion(id) {
   await escribirVarios({ borrar: [{ store: STORE_AVISOS_EDICION, id }] });
 }
 
-const VERSION_PUBLICACION = 1;
+const VERSION_PUBLICACION = 2;
 
 function sinCampo(objeto, campo) {
   const copia = { ...objeto };
@@ -1380,24 +1380,31 @@ function puntoPublicable(p) {
 export async function exportarPublicacion() {
   exigirEscritura();
   const sesiones = await obtenerTodos(STORE_SESIONES);
-  const visibles = new Set(sesiones.filter((s) => s.listaCerrada || s.celebrada).map((s) => s.id));
-  const puntos = (await obtenerTodos(STORE_PUNTOS)).filter((p) => visibles.has(p.sesionId));
+  const puntos = await obtenerTodos(STORE_PUNTOS);
   const abiertos = new Set(puntos.filter((p) => !p.confidencial).map((p) => p.id));
+  const historial = (await obtenerTodos(STORE_HISTORIAL)).filter((e) => abiertos.has(e.puntoId));
   const binarios = (await obtenerTodos(STORE_ARCHIVOS)).filter((a) => abiertos.has(a.puntoId));
   return {
     version: VERSION_PUBLICACION,
     publicadoEn: new Date().toISOString(),
     publicadoPor: usuarioActual().nombre ?? usuarioActual().id,
-    stores: {
-      [STORE_SESIONES]: sesiones.map((s) => sinCampo(s, 'actaBloques')),
-      [STORE_PUNTOS]: puntos.map(puntoPublicable),
-      [STORE_HISTORIAL]: (await obtenerTodos(STORE_HISTORIAL)).filter((e) => abiertos.has(e.puntoId)),
+    general: {
       [STORE_CALENDARIOS]: await obtenerTodos(STORE_CALENDARIOS),
       [STORE_INTEGRANTES]: await obtenerTodos(STORE_INTEGRANTES),
       [STORE_SECRETARIO]: await obtenerTodos(STORE_SECRETARIO),
       [STORE_CATALOGOS]: await obtenerTodos(STORE_CATALOGOS),
-      [STORE_ARCHIVOS]: binarios.map((a) => sinCampo(a, 'blob')),
     },
+    sesiones: sesiones.map((s) => {
+      const propios = puntos.filter((p) => p.sesionId === s.id);
+      const ids = new Set(propios.map((p) => p.id));
+      return {
+        id: s.id,
+        [STORE_SESIONES]: [sinCampo(s, 'actaBloques')],
+        [STORE_PUNTOS]: propios.map(puntoPublicable),
+        [STORE_HISTORIAL]: historial.filter((e) => ids.has(e.puntoId)),
+        [STORE_ARCHIVOS]: binarios.filter((a) => ids.has(a.puntoId)).map((a) => sinCampo(a, 'blob')),
+      };
+    }),
     archivos: binarios.map((a) => ({ id: a.id, blob: a.blob })),
   };
 }
@@ -1406,15 +1413,22 @@ export async function cargarPublicacion(paquete) {
   if (usuarioActual().rol !== 'lector') {
     throw new ApiError('NO_AUTORIZADO', 'Solo un lector puede cargar una publicación.');
   }
-  if (paquete?.version !== VERSION_PUBLICACION || !paquete.stores || !Array.isArray(paquete.archivos)) {
+  if (paquete?.version !== VERSION_PUBLICACION || !paquete.general || !Array.isArray(paquete.sesiones) || !Array.isArray(paquete.archivos)) {
     throw new ApiError('VALIDACION', 'La publicación no es válida o es de otra versión de SIGEP.');
   }
-  if (!Array.isArray(paquete.stores[STORE_CATALOGOS]) || paquete.stores[STORE_CATALOGOS].length === 0) {
+  if (!Array.isArray(paquete.general[STORE_CATALOGOS]) || paquete.general[STORE_CATALOGOS].length === 0) {
     throw new ApiError('VALIDACION', 'La publicación no trae los catálogos.');
   }
+  const juntar = (store) => paquete.sesiones.flatMap((s) => s[store] ?? []);
   const blobs = new Map(paquete.archivos.map((a) => [a.id, a.blob]));
-  const registros = (paquete.stores[STORE_ARCHIVOS] ?? []).filter((r) => blobs.has(r.id)).map((r) => ({ ...r, blob: blobs.get(r.id) }));
-  await reemplazarTodo({ ...paquete.stores, [STORE_ARCHIVOS]: registros });
+  const registros = juntar(STORE_ARCHIVOS).filter((r) => blobs.has(r.id)).map((r) => ({ ...r, blob: blobs.get(r.id) }));
+  await reemplazarTodo({
+    ...paquete.general,
+    [STORE_SESIONES]: juntar(STORE_SESIONES),
+    [STORE_PUNTOS]: juntar(STORE_PUNTOS),
+    [STORE_HISTORIAL]: juntar(STORE_HISTORIAL),
+    [STORE_ARCHIVOS]: registros,
+  });
   return { publicadoEn: paquete.publicadoEn };
 }
 
