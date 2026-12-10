@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { exportarPublicacion, cargarPublicacion, suscribirCambios } from '../services/api.js';
+import { exportarPublicacion, cargarPublicacion, restaurarPublicacion, suscribirCambios } from '../services/api.js';
 import {
-  soportada, carpetaGuardada, olvidarCarpeta, elegirCarpeta, tienePermiso, escribirPublicacion, ultimaPublicacion, leerPublicacion,
+  soportada, carpetaGuardada, olvidarCarpeta, elegirCarpeta, tienePermiso, escribirPublicacion, ultimaPublicacion, leerPublicacion, tipoDeCambio,
 } from '../services/CarpetaPublicacion.js';
 import { guardarCache, obtenerCache } from '../services/SesionIndexedDB.js';
 
@@ -9,6 +9,7 @@ const PublicacionContext = createContext(null);
 
 const ESCRITURA = 'escritura';
 const LECTURA = 'lectura';
+const RESTAURACION = 'restauracion';
 const CACHE_CARGADA = 'publicacionCargada';
 const RETRASO_PUBLICAR = 3000;
 const INTERVALO_REVISION = 30000;
@@ -19,6 +20,7 @@ const mensaje = (e, porOmision) => (e?.name === 'NotFoundError' ? 'La carpeta ya
 export function PublicacionProvider({ children }) {
   const [escritura, setEscritura] = useState({ carpeta: null, estado: 'cargando', ultima: null, error: '' });
   const [lectura, setLectura] = useState({ carpeta: null, estado: 'cargando', cargada: null, disponible: null, error: '' });
+  const [restauracion, setRestauracion] = useState(null);
   const temporizador = useRef(null);
   const publicando = useRef(false);
   const pendiente = useRef(false);
@@ -53,14 +55,22 @@ export function PublicacionProvider({ children }) {
         const permitida = carpeta && await tienePermiso(carpeta, true, false).catch(() => false);
         if (vigente) setEscritura((e) => ({ ...e, carpeta, estado: !carpeta ? 'sin-carpeta' : permitida ? 'listo' : 'reconectar' }));
         const carpetaLectura = await carpetaGuardada(LECTURA).catch(() => null);
-        const cargada = await obtenerCache(CACHE_CARGADA).catch(() => null);
-        const lecturaPermitida = carpetaLectura && cargada && await tienePermiso(carpetaLectura, false, false).catch(() => false);
-        const indice = lecturaPermitida ? await ultimaPublicacion(carpetaLectura).catch(() => null) : null;
+        let cargada = await obtenerCache(CACHE_CARGADA).catch(() => null);
+        const permisoLectura = carpetaLectura && await tienePermiso(carpetaLectura, false, false).catch(() => false);
+        const indice = permisoLectura ? await ultimaPublicacion(carpetaLectura).catch(() => null) : null;
+        if (permisoLectura && !cargada && indice) {
+          const paquete = await leerPublicacion(carpetaLectura).catch(() => null);
+          if (paquete && await cargarPublicacion(paquete).then(() => true, () => false)) {
+            cargada = { id: indice.publicacion, publicadoEn: paquete.publicadoEn, publicadoPor: paquete.publicadoPor, firmas: indice.firmas ?? null };
+            await guardarCache(CACHE_CARGADA, cargada).catch(() => {});
+          }
+        }
+        const lecturaPermitida = permisoLectura && !!cargada;
         if (vigente) {
           setLectura((l) => ({
             ...l, carpeta: carpetaLectura, cargada,
             estado: lecturaPermitida ? 'listo' : carpetaLectura ? 'reconectar' : 'sin-carpeta',
-            disponible: indice && indice.publicacion !== cargada?.id ? indice : null,
+            disponible: indice && indice.publicacion !== cargada?.id && tipoDeCambio(cargada?.firmas, indice.firmas) === 'relevante' ? indice : null,
           }));
         }
       } catch {
@@ -104,10 +114,24 @@ export function PublicacionProvider({ children }) {
     setEscritura({ carpeta: null, estado: 'sin-carpeta', ultima: null, error: '' });
   }
 
-  const cargarDesde = useCallback(async (carpeta, id) => {
-    const paquete = await leerPublicacion(carpeta, id);
+  async function elegirRestauracion() {
+    const carpeta = await elegirCarpeta(RESTAURACION, false);
+    const indice = await ultimaPublicacion(carpeta);
+    if (!indice) throw new Error('La carpeta no tiene publicaciones de SIGEP.');
+    return { carpeta, indice };
+  }
+
+  async function restaurarDesde(carpeta) {
+    if (escritura.estado !== 'sin-carpeta') throw new Error('Desvincula la carpeta de publicación antes de restaurar.');
+    const paquete = await leerPublicacion(carpeta);
+    await restaurarPublicacion(paquete);
+    setRestauracion({ id: `${Date.now()}`, publicadoEn: paquete.publicadoEn, publicadoPor: paquete.publicadoPor });
+  }
+
+  const cargarDesde = useCallback(async (carpeta, indice) => {
+    const paquete = await leerPublicacion(carpeta);
     await cargarPublicacion(paquete);
-    const cargada = { id, publicadoEn: paquete.publicadoEn, publicadoPor: paquete.publicadoPor };
+    const cargada = { id: indice.publicacion, publicadoEn: paquete.publicadoEn, publicadoPor: paquete.publicadoPor, firmas: indice.firmas ?? null };
     await guardarCache(CACHE_CARGADA, cargada);
     setLectura((l) => ({ ...l, carpeta, estado: 'listo', cargada, disponible: null, error: '' }));
   }, []);
@@ -123,7 +147,7 @@ export function PublicacionProvider({ children }) {
         setLectura((l) => ({ ...l, estado: 'listo', disponible: null }));
         return;
       }
-      await cargarDesde(carpeta, indice.publicacion);
+      await cargarDesde(carpeta, indice);
     } catch (e) {
       if (e?.name === 'AbortError') {
         setLectura((l) => ({ ...l, estado: l.carpeta ? 'reconectar' : 'sin-carpeta' }));
@@ -134,22 +158,25 @@ export function PublicacionProvider({ children }) {
   }
 
   const carpetaLectura = lectura.estado === 'listo' ? lectura.carpeta : null;
-  const idCargada = lectura.cargada?.id;
+  const cargada = lectura.cargada;
 
   useEffect(() => {
     if (!carpetaLectura) return undefined;
     const revisar = async () => {
       const indice = await ultimaPublicacion(carpetaLectura).catch(() => null);
-      if (indice && indice.publicacion !== idCargada) setLectura((l) => ({ ...l, disponible: indice }));
+      if (!indice || indice.publicacion === cargada?.id) return;
+      const cambio = tipoDeCambio(cargada?.firmas, indice.firmas);
+      if (cambio === 'relevante') setLectura((l) => ({ ...l, disponible: indice }));
+      else if (cambio === 'listas') await cargarDesde(carpetaLectura, indice).catch(() => {});
     };
     const intervalo = setInterval(revisar, INTERVALO_REVISION);
     return () => clearInterval(intervalo);
-  }, [carpetaLectura, idCargada]);
+  }, [carpetaLectura, cargada, cargarDesde]);
 
   async function aplicarActualizacion() {
     if (!lectura.disponible) return;
     try {
-      await cargarDesde(lectura.carpeta, lectura.disponible.publicacion);
+      await cargarDesde(lectura.carpeta, lectura.disponible);
     } catch (e) {
       setLectura((l) => ({ ...l, error: mensaje(e, 'La actualización aún se está sincronizando. Intenta en un momento.') }));
     }
@@ -165,6 +192,9 @@ export function PublicacionProvider({ children }) {
     publicarAhora: () => escritura.carpeta && publicar(escritura.carpeta),
     conectarLectura,
     aplicarActualizacion,
+    restauracion,
+    elegirRestauracion,
+    restaurarDesde,
   };
   return <PublicacionContext.Provider value={value}>{children}</PublicacionContext.Provider>;
 }

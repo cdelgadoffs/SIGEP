@@ -82,7 +82,20 @@ async function escribirSiCambio(directorio, nombre, texto) {
 
 const nombreSesion = (id) => `${id}.json`;
 
-export async function escribirPublicacion(carpeta, { archivos, general, sesiones, ...datos }) {
+const CAMPOS_SIN_FIRMA = new Set(['listaCerrada', 'version', 'modificadoEn']);
+
+async function huella(texto) {
+  const datos = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
+  return Array.from(new Uint8Array(datos), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function firmaSesion(sesion, clave) {
+  const [registro = {}] = sesion[clave] ?? [];
+  const resto = Object.fromEntries(Object.entries(registro).filter(([k]) => !CAMPOS_SIN_FIRMA.has(k)));
+  return { cerrada: !!registro.listaCerrada, firma: await huella(JSON.stringify({ ...sesion, [clave]: [resto] })) };
+}
+
+export async function escribirPublicacion(carpeta, { archivos, general, sesiones, claveSesiones, ...datos }) {
   const dirSesiones = await carpeta.getDirectoryHandle(DIR_SESIONES, { create: true });
   const dirArchivos = await carpeta.getDirectoryHandle(DIR_ARCHIVOS, { create: true });
   const existentes = new Set(await nombresEn(dirArchivos));
@@ -97,8 +110,10 @@ export async function escribirPublicacion(carpeta, { archivos, general, sesiones
 
   const id = datos.publicadoEn.replace(/[:.]/g, '-');
   const ids = sesiones.map((s) => s.id);
+  const firmas = { general: await huella(JSON.stringify(general)), sesiones: {} };
+  for (const sesion of sesiones) firmas.sesiones[sesion.id] = await firmaSesion(sesion, claveSesiones);
   await escribirArchivo(carpeta, INDICE, JSON.stringify({
-    version: datos.version, publicacion: id, publicadoEn: datos.publicadoEn, publicadoPor: datos.publicadoPor, sesiones: ids,
+    version: datos.version, publicacion: id, publicadoEn: datos.publicadoEn, publicadoPor: datos.publicadoPor, sesiones: ids, firmas,
   }, null, 2));
 
   const vigentes = new Set(ids.map(nombreSesion));
@@ -133,4 +148,20 @@ export async function leerPublicacion(carpeta) {
     archivos.push({ id, blob: await (await dirArchivos.getFileHandle(id)).getFile() });
   }
   return { version: indice.version, publicadoEn: indice.publicadoEn, publicadoPor: indice.publicadoPor, general, sesiones, archivos };
+}
+
+export function tipoDeCambio(anterior, nuevo) {
+  if (!anterior || !nuevo || anterior.general !== nuevo.general) return 'relevante';
+  const viejas = anterior.sesiones ?? {};
+  const nuevas = nuevo.sesiones ?? {};
+  const ids = Object.keys(nuevas);
+  if (ids.length !== Object.keys(viejas).length || ids.some((id) => !viejas[id])) return 'relevante';
+  let listas = false;
+  for (const id of ids) {
+    const a = viejas[id];
+    const b = nuevas[id];
+    if (a.cerrada !== b.cerrada) listas = true;
+    else if (b.cerrada && a.firma !== b.firma) return 'relevante';
+  }
+  return listas ? 'listas' : 'ninguno';
 }

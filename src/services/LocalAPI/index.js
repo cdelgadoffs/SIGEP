@@ -1388,6 +1388,7 @@ export async function exportarPublicacion() {
     version: VERSION_PUBLICACION,
     publicadoEn: new Date().toISOString(),
     publicadoPor: usuarioActual().nombre ?? usuarioActual().id,
+    claveSesiones: STORE_SESIONES,
     general: {
       [STORE_CALENDARIOS]: await obtenerTodos(STORE_CALENDARIOS),
       [STORE_INTEGRANTES]: await obtenerTodos(STORE_INTEGRANTES),
@@ -1399,7 +1400,7 @@ export async function exportarPublicacion() {
       const ids = new Set(propios.map((p) => p.id));
       return {
         id: s.id,
-        [STORE_SESIONES]: [sinCampo(s, 'actaBloques')],
+        [STORE_SESIONES]: [s],
         [STORE_PUNTOS]: propios.map(puntoPublicable),
         [STORE_HISTORIAL]: historial.filter((e) => ids.has(e.puntoId)),
         [STORE_ARCHIVOS]: binarios.filter((a) => ids.has(a.puntoId)).map((a) => sinCampo(a, 'blob')),
@@ -1413,6 +1414,15 @@ export async function cargarPublicacion(paquete) {
   if (usuarioActual().rol !== 'lector') {
     throw new ApiError('NO_AUTORIZADO', 'Solo un lector puede cargar una publicación.');
   }
+  return reemplazarConPublicacion(paquete);
+}
+
+export async function restaurarPublicacion(paquete) {
+  exigirEscritura();
+  return reemplazarConPublicacion(paquete);
+}
+
+async function reemplazarConPublicacion(paquete) {
   if (paquete?.version !== VERSION_PUBLICACION || !paquete.general || !Array.isArray(paquete.sesiones) || !Array.isArray(paquete.archivos)) {
     throw new ApiError('VALIDACION', 'La publicación no es válida o es de otra versión de SIGEP.');
   }

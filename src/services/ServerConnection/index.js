@@ -112,4 +112,5 @@ export const listarHistorialPunto = () => noImplementado();
 
 export const exportarPublicacion = () => noImplementado();
 export const cargarPublicacion = () => noImplementado();
+export const restaurarPublicacion = () => noImplementado();
 export const suscribirCambios = () => () => {};

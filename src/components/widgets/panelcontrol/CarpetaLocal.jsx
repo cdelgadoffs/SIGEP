@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import BotonS from '../../base/BotonS.jsx';
+import Modal from '../../base/Modal.jsx';
 import { useUI } from '../../../context/UIContext.jsx';
 import { usePublicacion } from '../../../context/PublicacionContext.jsx';
 import '../../../styles/widgets/panelcontrol/CarpetaLocal.css';
@@ -19,8 +20,14 @@ function hora(iso) {
 
 export default function CarpetaLocal() {
   const { setPanelControlActivo } = useUI();
-  const { PUBLICACION_DISPONIBLE, escritura, vincularCarpeta, reconectarEscritura, desvincularCarpeta, publicarAhora } = usePublicacion();
+  const {
+    PUBLICACION_DISPONIBLE, escritura, vincularCarpeta, reconectarEscritura, desvincularCarpeta, publicarAhora,
+    restauracion, elegirRestauracion, restaurarDesde,
+  } = usePublicacion();
   const [error, setError] = useState('');
+  const [porRestaurar, setPorRestaurar] = useState(null);
+  const [restaurando, setRestaurando] = useState(false);
+  const [errorRestaurar, setErrorRestaurar] = useState('');
   const { carpeta, estado, ultima } = escritura;
   const [texto, tono] = ESTADOS[estado] ?? ESTADOS['sin-carpeta'];
 
@@ -30,6 +37,19 @@ export default function CarpetaLocal() {
       await accion();
     } catch (e) {
       if (e?.name !== 'AbortError') setError(e?.message || 'No se pudo completar la acción.');
+    }
+  }
+
+  async function restaurar() {
+    setRestaurando(true);
+    setErrorRestaurar('');
+    try {
+      await restaurarDesde(porRestaurar.carpeta);
+      setPorRestaurar(null);
+    } catch (e) {
+      setErrorRestaurar(e?.message || 'No se pudo restaurar desde la carpeta.');
+    } finally {
+      setRestaurando(false);
     }
   }
 
@@ -62,13 +82,47 @@ export default function CarpetaLocal() {
             {carpeta && estado !== 'sin-carpeta' && <BotonS onClick={() => ejecutar(desvincularCarpeta)}>Desvincular</BotonS>}
           </div>
 
-          <p className="widget-carpeta-local-nota">
-            Elige una carpeta compartida (por ejemplo, de OneDrive) y compártela con los lectores con permiso de solo ver.
-            Cada cambio se publica solo unos segundos después. Se publica lo que ve un lector: sin el contenido de los puntos
-            confidenciales y solo los puntos de las sesiones con la lista cerrada o celebradas.
-          </p>
+          {estado === 'sin-carpeta' && (
+            <div className="widget-carpeta-local-bloque">
+              <span className="widget-carpeta-local-titulo">Restaurar desde carpeta</span>
+              {restauracion && (
+                <div className="widget-carpeta-local-estado ok">
+                  Restaurado de la publicación del {hora(restauracion.publicadoEn)}
+                  {restauracion.publicadoPor && <strong>{restauracion.publicadoPor}</strong>}
+                </div>
+              )}
+              <div className="widget-carpeta-local-acciones">
+                <BotonS onClick={() => ejecutar(async () => setPorRestaurar(await elegirRestauracion()))}>Restaurar desde carpeta</BotonS>
+              </div>
+              <p className="widget-carpeta-local-nota">
+                Solo lee la carpeta: no escribe nada en ella. Reemplaza los datos de este navegador con los publicados. Después
+                decide si la vinculas para publicar.
+              </p>
+            </div>
+          )}
+
         </>
       )}
+
+      <Modal abierto={!!porRestaurar} titulo="Restaurar desde carpeta" onCerrar={() => !restaurando && setPorRestaurar(null)}>
+        <div className="widget-carpeta-local-modal">
+          <p>
+            Se reemplazarán todos los datos de SIGEP en este navegador con la publicación del{' '}
+            <strong>{porRestaurar && hora(porRestaurar.indice.publicadoEn)}</strong>
+            {porRestaurar?.indice.publicadoPor && <> ({porRestaurar.indice.publicadoPor})</>} de la carpeta{' '}
+            <strong>{porRestaurar?.carpeta.name}</strong>. La carpeta no se modifica.
+          </p>
+          <p>
+            No se recuperan, porque la carpeta no los guarda: el contenido de los puntos confidenciales, la papelera y los
+            borradores, los avisos de edición, el correo y el acta editada.
+          </p>
+          {errorRestaurar && <p className="widget-carpeta-local-modal-error">{errorRestaurar}</p>}
+          <div className="widget-carpeta-local-modal-acciones">
+            <BotonS variant="claro" disabled={restaurando} onClick={() => setPorRestaurar(null)}>Cancelar</BotonS>
+            <BotonS variant="claro" disabled={restaurando} onClick={restaurar}>{restaurando ? 'Restaurando…' : 'Restaurar'}</BotonS>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

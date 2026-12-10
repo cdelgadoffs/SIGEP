@@ -75,5 +75,6 @@ export const {
   listarHistorialPunto,
   exportarPublicacion,
   cargarPublicacion,
+  restaurarPublicacion,
   suscribirCambios,
 } = implementacion;

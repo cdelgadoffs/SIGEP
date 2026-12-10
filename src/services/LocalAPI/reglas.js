@@ -196,7 +196,7 @@ export function calcularEstados(sesiones) {
       horaFin: s.horaFin || null,
       enCurso: !!s.horaInicio && !s.celebrada,
       listaCerrada: !!s.listaCerrada,
-      actaBloques: s.celebrada && usuarioActual().rol === 'administrador' ? s.actaBloques ?? {} : null,
+      actaBloques: s.celebrada ? s.actaBloques ?? {} : null,
       asistentes: s.celebrada ? s.asistentes ?? null : null,
       version: s.version,
     };

@@ -19,7 +19,7 @@ export default function EncabezadoActa() {
   const { actaEditandoDe, setActaEditandoDe, actaEstadoGuardado, actaPuntoFiltrado, setActaPuntoFiltrado } = useUI();
   const [confirmando, setConfirmando] = useState(false);
 
-  if (!hayActaVisible(sesionSeleccionada, puedeEscribir)) return null;
+  if (!hayActaVisible(sesionSeleccionada)) return null;
 
   const sesionId = sesionSeleccionada.id;
   const editando = actaEditandoDe === sesionId;
@@ -56,9 +56,9 @@ export default function EncabezadoActa() {
         </span>
       </div>
       <div className="widget-encabezado-acta-acciones">
-        {editando
+        {puedeEscribir && (editando
           ? <BotonIcono icono="ri-check-line" ariaLabel="Terminar edición" onClick={() => setActaEditandoDe(null)} />
-          : <BotonIcono icono="ri-pencil-line" ariaLabel="Editar el acta" onClick={() => setConfirmando(true)} disabled={bloques.length === 0} />}
+          : <BotonIcono icono="ri-pencil-line" ariaLabel="Editar el acta" onClick={() => setConfirmando(true)} disabled={bloques.length === 0} />)}
         {opcionesPunto.length > 0 && (
           <ListaExpandible
             valorActual={filtrado ? filtrado.id : TODO_EL_ACTA}

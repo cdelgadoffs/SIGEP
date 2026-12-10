@@ -17,6 +17,6 @@ export default function AccesoGate({ children }) {
   const leeCarpeta = PUBLICACION_DISPONIBLE && rol === 'lector';
   if (leeCarpeta && lectura.estado === 'cargando') return null;
   if (leeCarpeta && (lectura.estado !== 'listo' || !lectura.cargada)) return <PublicacionGate />;
-  const clave = leeCarpeta ? `${usuario.id}:${lectura.cargada.id}` : usuario.id;
+  const clave = leeCarpeta ? `${usuario.id}:${lectura.cargada.id}` : `${usuario.id}:${publicacion?.restauracion?.id ?? ''}`;
   return <Fragment key={clave}>{children}</Fragment>;
 }
