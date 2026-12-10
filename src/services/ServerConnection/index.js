@@ -116,3 +116,8 @@ export const registrarUsuario = (datos) => solicitar('POST', '/usuarios', datos)
 export const editarUsuario = (id, version, cambios) =>
   solicitar('PUT', `/usuarios/${encodeURIComponent(id)}`, { version, ...cambios });
 export const listarBitacoraAccesos = () => solicitar('GET', '/bitacora-accesos');
+
+export const exportarPublicacion = () => noImplementado();
+export const cargarPublicacion = () => noImplementado();
+export const restaurarPublicacion = () => noImplementado();
+export const suscribirCambios = () => () => {};

@@ -27,6 +27,7 @@ const cachePuntos = (sesionId) => `puntos:${sesionId}`;
 const cacheAsistencia = (sesionId) => `asistencia:${sesionId}`;
 const cacheAvisos = (sesionId) => `avisos:${sesionId}`;
 const CACHE_PAPELERA = 'papelera';
+const CACHE_SESION_ACTIVA = 'sesionActiva';
 const cacheCalendario = (anio) => `calendario:${anio}`;
 
 const ANIO_CALENDARIO = new Date().getFullYear();
@@ -40,6 +41,17 @@ const CATALOGOS_VACIOS = { secciones: [], remitentes: [], categorias: [], tiposV
 export function ProyectoProvider({ children }) {
   const [fechasSesiones, setFechasSesiones] = useState([]);
   const [sesionActivaFecha, setSesionActivaFecha] = useState(null);
+  const [sesionGuardada, setSesionGuardada] = useState(undefined);
+
+  useEffect(() => {
+    let vigente = true;
+    obtenerCache(CACHE_SESION_ACTIVA).catch(() => null).then((id) => { if (vigente) setSesionGuardada(id ?? null); });
+    return () => { vigente = false; };
+  }, []);
+
+  useEffect(() => {
+    if (sesionActivaFecha) guardarCache(CACHE_SESION_ACTIVA, sesionActivaFecha).catch(() => {});
+  }, [sesionActivaFecha]);
   const [puntos, setPuntos] = useState([]);
   const [catalogos, setCatalogos] = useState(CATALOGOS_VACIOS);
   const [calendario, setCalendario] = useState(null);
@@ -54,9 +66,12 @@ export function ProyectoProvider({ children }) {
     setCargas((c) => ({ ...c, [recurso]: estado }));
   }
 
-  if (sesionActivaFecha === null) {
+  if (sesionActivaFecha === null && sesionGuardada !== undefined) {
+    const guardada = sesionGuardada && fechasSesiones.find((f) => f.id === sesionGuardada);
     const proxima = fechasSesiones.find((f) => f.estado === 'proxima');
-    if (proxima) setSesionActivaFecha(proxima.id);
+    const celebrada = fechasSesiones.filter((f) => f.celebrada).sort((x, y) => (x.id < y.id ? 1 : -1))[0];
+    const elegida = guardada ?? proxima ?? celebrada ?? fechasSesiones[fechasSesiones.length - 1];
+    if (elegida) setSesionActivaFecha(elegida.id);
   }
 
   if (sesionDeDatos !== sesionActivaFecha) {

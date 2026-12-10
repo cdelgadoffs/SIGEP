@@ -4,6 +4,7 @@ import './index.css'
 import App from './App.jsx'
 import AccesoGate from './pages/AccesoGate.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
+import { PublicacionProvider } from './context/PublicacionContext.jsx'
 import { ProyectoProvider } from './context/ProyectoContext.jsx'
 import { OrganoProvider } from './context/OrganoContext.jsx'
 import { CorreoProvider } from './context/CorreoContext.jsx'
@@ -14,21 +15,23 @@ import { UIProvider } from './context/UIContext.jsx'
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <AuthProvider>
-      <AccesoGate>
-        <ProyectoProvider>
-          <OrganoProvider>
-            <CorreoProvider>
-              <UsuariosProvider>
-                <AjustesVisualesProvider>
-                  <UIProvider>
-                    <App />
-                  </UIProvider>
-                </AjustesVisualesProvider>
-              </UsuariosProvider>
-            </CorreoProvider>
-          </OrganoProvider>
-        </ProyectoProvider>
-      </AccesoGate>
+      <PublicacionProvider>
+        <AccesoGate>
+          <ProyectoProvider>
+            <OrganoProvider>
+              <CorreoProvider>
+                <UsuariosProvider>
+                  <AjustesVisualesProvider>
+                    <UIProvider>
+                      <App />
+                    </UIProvider>
+                  </AjustesVisualesProvider>
+                </UsuariosProvider>
+              </CorreoProvider>
+            </OrganoProvider>
+          </ProyectoProvider>
+        </AccesoGate>
+      </PublicacionProvider>
     </AuthProvider>
   </StrictMode>,
 )

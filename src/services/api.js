@@ -78,4 +78,8 @@ export const {
   registrarUsuario,
   editarUsuario,
   listarBitacoraAccesos,
+  exportarPublicacion,
+  cargarPublicacion,
+  restaurarPublicacion,
+  suscribirCambios,
 } = implementacion;

@@ -276,8 +276,21 @@ export function obtener(store, id) {
   return pedir(store, 'readonly', (s) => s.get(id));
 }
 
-export function guardar(store, valor) {
-  return pedir(store, 'readwrite', (s) => s.put(valor));
+const oyentes = new Set();
+
+export function alCambiar(fn) {
+  oyentes.add(fn);
+  return () => oyentes.delete(fn);
+}
+
+function avisarCambio() {
+  oyentes.forEach((fn) => fn());
+}
+
+export async function guardar(store, valor) {
+  const resultado = await pedir(store, 'readwrite', (s) => s.put(valor));
+  avisarCambio();
+  return resultado;
 }
 
 export async function escribirVarios({ poner = [], borrar = [] }) {
@@ -288,6 +301,27 @@ export async function escribirVarios({ poner = [], borrar = [] }) {
     const tx = db.transaction(stores, 'readwrite');
     borrar.forEach(({ store, id }) => tx.objectStore(store).delete(id));
     poner.forEach(({ store, valor }) => tx.objectStore(store).put(valor));
+    tx.oncomplete = () => {
+      resolve();
+      avisarCambio();
+    };
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+const STORES_CONSERVADOS = new Set([STORE_USUARIOS, STORE_BITACORA_ACCESOS]);
+
+export async function reemplazarTodo(contenido) {
+  const db = await abrirDB();
+  const stores = [...db.objectStoreNames].filter((nombre) => !STORES_CONSERVADOS.has(nombre));
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, 'readwrite');
+    stores.forEach((nombre) => {
+      const store = tx.objectStore(nombre);
+      store.clear();
+      (contenido[nombre] ?? []).forEach((valor) => store.put(valor));
+    });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);

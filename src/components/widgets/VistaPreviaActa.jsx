@@ -23,9 +23,9 @@ export default function VistaPreviaActa() {
   const cuerpoRef = useRef(null);
   const temporizadores = useRef({});
 
-  const visible = hayActaVisible(sesionSeleccionada, puedeEscribir);
+  const visible = hayActaVisible(sesionSeleccionada);
   const sesionId = sesionSeleccionada?.id;
-  const editando = actaEditandoDe !== null && actaEditandoDe === sesionId;
+  const editando = puedeEscribir && actaEditandoDe !== null && actaEditandoDe === sesionId;
 
   useEffect(() => {
     cuerpoRef.current?.querySelector('.base-scrollbar')?.scrollTo({ top: 0 });

@@ -25,7 +25,7 @@ export default function VistaNavegador() {
   const terminoGlobal = terminoBusqueda.trim();
   const puntoDeCarpeta = (c) => PUNTOS.find((p) => p.id === c.puntoRef);
   const puedeRenombrar = puedeEscribir && !!sesionSeleccionada && sesionSeleccionada.estado !== 'celebrada' && sesionSeleccionada.estado !== 'no-celebrada';
-  const hayActa = hayActaVisible(sesionSeleccionada, puedeEscribir);
+  const hayActa = hayActaVisible(sesionSeleccionada);
   const infoAbierta = infoNavegadorAbierta(infoNavegadorPorSesion, sesionId, hayActa);
   const hayVistaProyecto = sesionSeleccionada?.estado === 'proxima' || sesionSeleccionada?.estado === 'pendiente';
   const claveSeleccionada = elementoNavegador && elementoNavegador.sesionId === sesionId ? elementoNavegador.clave : null;

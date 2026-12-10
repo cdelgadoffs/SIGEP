@@ -201,7 +201,7 @@ export function calcularEstados(sesiones) {
       horaFin: s.horaFin || null,
       enCurso: !!s.horaInicio && !s.celebrada,
       listaCerrada: !!s.listaCerrada,
-      actaBloques: s.celebrada && usuarioActual().rol === 'administrador' ? s.actaBloques ?? {} : null,
+      actaBloques: s.celebrada ? s.actaBloques ?? {} : null,
       asistentes: s.celebrada ? s.asistentes ?? null : null,
       version: s.version,
     };
@@ -230,13 +230,16 @@ export function fechasDisponiblesExtraordinaria(sesiones, calendarios, hoy = fec
     if (f > hoy && !siguiente) siguiente = f;
   });
   const inicio = anterior && sumarDiasISO(anterior, 1) > hoy ? sumarDiasISO(anterior, 1) : hoy;
-  const fin = siguiente ? sumarDiasISO(siguiente, -1) : sumarDiasISO(hoy, 60);
+  const finDeAnio = `${hoy.slice(0, 4)}-12-31`;
+  const tope = siguiente ? sumarDiasISO(siguiente, -1) : sumarDiasISO(hoy, 60);
+  const fin = tope < finDeAnio ? tope : finDeAnio;
   const ocupadas = new Set(sesiones.map((s) => s.id));
   const disponibles = [];
   for (let cursor = inicio; cursor <= fin; cursor = sumarDiasISO(cursor, 1)) {
     const diaSemana = new Date(cursor + 'T00:00:00').getDay();
     const calendario = calendarios.find((c) => c.anio === Number(cursor.slice(0, 4)));
-    if (diaSemana !== 0 && diaSemana !== 6 && diaSemana !== calendario?.diaSemana && !ocupadas.has(cursor)) disponibles.push(cursor);
+    const vacaciones = enVacaciones(calendario?.vacaciones ?? [], cursor);
+    if (diaSemana !== 0 && diaSemana !== 6 && diaSemana !== calendario?.diaSemana && !vacaciones && !ocupadas.has(cursor)) disponibles.push(cursor);
   }
   return disponibles;
 }

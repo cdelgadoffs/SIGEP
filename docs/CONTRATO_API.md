@@ -373,7 +373,7 @@ La asistencia es **por sesión** (en PlenoLOCAL era una marca global de cada int
 | `crearSesionExtraordinaria(fecha)` | fecha | `Sesion` creada (con derivados) | `NO_AUTORIZADO`, `VALIDACION`, `FECHA_NO_DISPONIBLE` |
 | `eliminarSesion(id)` | id de sesión | `Sesion[]` (lista completa, con derivados) | `NO_AUTORIZADO`, `NO_ENCONTRADO`, `SESION_ORDINARIA`, `SESION_CELEBRADA` |
 
-- **Fechas disponibles** (con el reloj del servidor, `hoy`): desde `hoy` —o desde el día siguiente si `hoy` es una sesión ordinaria— hasta el día anterior a la **siguiente sesión ordinaria**, o hasta `hoy` + 60 días si no hay ninguna. Se excluyen sábados y domingos, el día de sesión ordinaria del calendario de ese año (`diaSemana`, si el año tiene calendario) y toda fecha que ya tenga una sesión (una por fecha).
+- **Fechas disponibles** (con el reloj del servidor, `hoy`): desde `hoy` —o desde el día siguiente si `hoy` es una sesión ordinaria— hasta el día anterior a la **siguiente sesión ordinaria**, o hasta `hoy` + 60 días si no hay ninguna, sin pasar nunca del 31 de diciembre del año en curso. Se excluyen sábados y domingos, el día de sesión ordinaria del calendario de ese año (`diaSemana`, si el año tiene calendario), los días dentro de un periodo vacacional del calendario de ese año y toda fecha que ya tenga una sesión (una por fecha).
 - `crearSesionExtraordinaria` rechaza con `FECHA_NO_DISPONIBLE` cualquier fecha que no esté en esa lista. Crea la sesión con `tipo: 'extraordinaria'`, sin celebrar y con la lista abierta.
 - `eliminarSesion` solo aplica a **extraordinarias** (`SESION_ORDINARIA` si es ordinaria; las ordinarias se ajustan con vacaciones o asuetos) y no a las celebradas (`SESION_CELEBRADA`). Elimina también los puntos de la sesión y sus archivos, en una sola transacción.
 - Las extraordinarias no pertenecen al calendario: `agregarAsueto` / `quitarAsueto` rechazan (`VALIDACION`) una sesión extraordinaria como origen o destino, y `generarCalendarioAnual` con `sobrescribir` las **archiva** junto con el resto de las sesiones del año (ver "Sobrescribir = archivar y empezar de cero").
@@ -487,6 +487,22 @@ Notas de comportamiento:
 - `celebrarSesion` exige que la sesión haya comenzado (`SESION_NO_COMENZADA`) y fija `horaFin`; devuelve solo la sesión celebrada; como `proxima` y `numeroSesion` de las demás pueden cambiar, el cliente vuelve a llamar `listarSesiones`.
 - `editarPunto` con `version` distinta de la actual → `CONFLICTO` (el cliente debe recargar). Solo se modifican los campos permitidos del punto; el resultado se valida completo.
 - Una sesión **celebrada es inmutable**: no admite crear, editar ni eliminar puntos.
+
+### Publicación en carpeta (solo modo prototipo)
+Puente temporal mientras no hay servidor: el administrador publica una copia de solo lectura en una carpeta compartida (por ejemplo, de OneDrive) y los lectores la cargan en su navegador. Solo existe en `LocalAPI`; `ServerConnection` responde `NO_IMPLEMENTADO` y se retira junto con `LocalAPI` al conectar el servidor real.
+
+| Operación | Entrada | Salida | Errores |
+|---|---|---|---|
+| `exportarPublicacion()` | — | `{ version: 2, publicadoEn, publicadoPor, general, sesiones, archivos }` (`general`: calendarios, integrantes, SEPLE y catálogos; `sesiones`: un objeto por sesión con `id`, la sesión, sus puntos, su historial y los metadatos de sus archivos) | `NO_AUTORIZADO` (no administrador) |
+| `cargarPublicacion(paquete)` | el objeto anterior, con el `blob` de cada archivo | `{ publicadoEn }` | `NO_AUTORIZADO` (no lector), `VALIDACION` (paquete inválido) |
+| `restaurarPublicacion(paquete)` | igual que `cargarPublicacion` | `{ publicadoEn }` | `NO_AUTORIZADO` (no administrador), `VALIDACION` (paquete inválido) |
+| `suscribirCambios(fn)` | función sin argumentos | función para cancelar | — |
+
+- **Se publica un respaldo por sesión**: cada sesión (sin `actaBloques`) con todos sus puntos, su historial y sus archivos, cualquiera que sea el estado de su lista; además calendarios, integrantes, SEPLE y catálogos. Al leer, el lector sigue sujeto a las reglas de siempre: no ve los puntos de una lista abierta (`puedeVerLista`). Los puntos confidenciales van ocultos (contenido "CONFIDENCIAL", sin acuerdo, hoja, votación, archivos ni historial). No se publican la papelera, los avisos de edición, el correo ni lo archivado por el calendario.
+- `cargarPublicacion` reemplaza todos los datos del navegador del lector por los del paquete, en una sola transacción.
+- El índice lleva `firmas` por sesión para que el lector distinga los cambios relevantes (aviso), los de solo abrir o cerrar una lista (se aplican sin aviso) y los de listas abiertas (se ignoran).
+- `restaurarPublicacion` hace lo mismo para el administrador (recuperar los datos en otro equipo o tras una pérdida). No recupera lo que el paquete no trae: contenido confidencial, papelera, borradores, avisos de edición, correo ni acta editada. El cliente solo la ofrece sin carpeta de publicación vinculada y nunca escribe en la carpeta al restaurar.
+- `suscribirCambios` avisa tras cada escritura de datos, para publicar de nuevo.
 
 ## Códigos de error
 

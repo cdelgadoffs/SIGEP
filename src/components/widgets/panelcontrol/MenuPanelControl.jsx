@@ -5,6 +5,7 @@ import Quorum from './Quorum.jsx';
 import SEPLE from './SEPLE.jsx';
 import Email from './Email.jsx';
 import Usuarios from './Usuarios.jsx';
+import CarpetaLocal from './CarpetaLocal.jsx';
 import { useUI } from '../../../context/UIContext.jsx';
 
 const ITEMS_PANEL_CONTROL = [
@@ -13,6 +14,7 @@ const ITEMS_PANEL_CONTROL = [
   { id: 'seple', label: 'SEPLE', Panel: SEPLE },
   { id: 'email', label: 'Email', Panel: Email },
   { id: 'usuarios', label: 'Usuarios', Panel: Usuarios },
+  { id: 'carpetaLocal', label: 'Carpeta local', Panel: CarpetaLocal },
 ];
 
 export function AccionesHeaderPanelControl() {

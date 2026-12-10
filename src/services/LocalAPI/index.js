@@ -95,3 +95,7 @@ export const listarAvisosEdicion = negocio(operaciones.listarAvisosEdicion);
 export const enviarAvisoEdicion = negocio(operaciones.enviarAvisoEdicion);
 export const descartarAvisoEdicion = negocio(operaciones.descartarAvisoEdicion);
 export const listarHistorialPunto = negocio(operaciones.listarHistorialPunto);
+export const exportarPublicacion = negocio(operaciones.exportarPublicacion);
+export const cargarPublicacion = negocio(operaciones.cargarPublicacion);
+export const restaurarPublicacion = negocio(operaciones.restaurarPublicacion);
+export const suscribirCambios = operaciones.suscribirCambios;

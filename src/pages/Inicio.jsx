@@ -34,7 +34,7 @@ export default function Inicio() {
     sidebar6Abierto, izquierdaSidebar6,
     terminoBusqueda, setTerminoBusqueda,
   } = useUI();
-  const { usuario, puedeEscribir } = useAuth();
+  const { usuario } = useAuth();
   const { sesionSeleccionada, sesionFinalizada, CALENDARIO } = useProyecto();
   const { infoNavegadorPorSesion, cambiarInfoNavegador, actaPlegada, filtroCinta, cambiarAjuste } = useAjustesVisuales();
   const sesionActual = encabezadoSesion(sesionSeleccionada);
@@ -42,7 +42,7 @@ export default function Inicio() {
   const panelIzquierda = izquierdaSidebar1 + anchoSidebar1;
   const arriba = ALTO_TOPBAR + ALTO_CINTA;
   const arribaSidebar = arriba - 1;
-  const hayActa = hayActaVisible(sesionSeleccionada, puedeEscribir);
+  const hayActa = hayActaVisible(sesionSeleccionada);
   const actaAbierta = hayActa && !actaPlegada;
   const ocupaActa = hayActa ? (actaAbierta ? ANCHO_ACTA : ANCHO_PESTANA_ACTA) : 0;
   const infoAbierta = infoNavegadorAbierta(infoNavegadorPorSesion, sesionSeleccionada?.id, hayActa);
